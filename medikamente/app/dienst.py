@@ -1893,6 +1893,20 @@ class Dienst:
                 g["mahlzeit"] = self._mahlzeit_zeile(g["einnahmen"])
         return gruppen
 
+    def essfenster(self, sperren, jetzt):
+        """Zeiten des Tages, in denen gegessen werden darf (Lücken zwischen den Sperrzeiten)."""
+        tag = jetzt.replace(hour=0, minute=0, second=0, microsecond=0)
+        ende = tag + timedelta(days=1)
+        fenster, ab = [], tag
+        for x in sorted(sperren, key=lambda x: x["von"]):
+            von, bis = max(self.lokal(x["von"]), tag), min(self.lokal(x["bis"]), ende)
+            if von - ab >= timedelta(minutes=1):
+                fenster.append({"von": self.text(ab), "bis": self.text(von)})
+            ab = max(ab, bis)
+        if ende - ab >= timedelta(minutes=1):
+            fenster.append({"von": self.text(ab), "bis": self.text(ende)})
+        return fenster
+
     def essen_heute(self, pers, jetzt=None):
         """Essenszeiten des Tages nach den tatsächlichen Einnahmezeiten.
 
@@ -2011,13 +2025,23 @@ class Dienst:
 
         essen = self.essen_heute(pers, jetzt)
         st = essen["status"]
+        fenster = self.essfenster(essen["sperren"], jetzt)
         await self.ha.zustand_setzen(f"sensor.medikamente_{ps}_essen",
                                      "möglich" if st["essen"] else "nicht essen", {
             "friendly_name": f"{name}: Essen", "icon": "mdi:silverware-fork-knife" if st["essen"]
             else "mdi:food-off",
             "bis": self.lokal(st["bis"]).isoformat() if st["bis"] else None,
             "voraussichtlich": not st["fest"],
-            "sperrzeiten": [f"{self.uhr(x['von'])}–{self.uhr(x['bis'])}" for x in essen["sperren"]]})
+            "sperrzeiten": [f"{self.uhr(x['von'])}–{self.uhr(x['bis'])}" for x in essen["sperren"]],
+            "essfenster": [f"{self.uhr(x['von'])}–{'24:00' if x['bis'][11:16] == '00:00' else self.uhr(x['bis'])}"
+                           for x in fenster],
+            "essfenster_liste": [{"von": self.lokal(x["von"]).isoformat(),
+                                  "bis": self.lokal(x["bis"]).isoformat()} for x in fenster],
+            "sperrzeiten_liste": [{"von": self.lokal(x["von"]).isoformat(),
+                                   "bis": self.lokal(x["bis"]).isoformat(), "fest": x["fest"]}
+                                  for x in essen["sperren"]],
+            "naechstes_essfenster": next((self.lokal(x["von"]).isoformat() for x in fenster
+                                          if self.lokal(x["von"]) > jetzt), None)})
 
         tag = jetzt.date().isoformat()
         heute = [z for z in self.db.einnahmen_zeitraum(pers, tag, tag + "T99") if z["geplant"]]

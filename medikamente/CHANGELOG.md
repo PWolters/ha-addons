@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.30.1
+- Sensor `…_essen`: neue Attribute `essfenster` (z. B. „16:30–19:00“), `essfenster_liste` und `sperrzeiten_liste` (von/bis als Zeitstempel für Automationen und Vorlagen) sowie `naechstes_essfenster`
+
 ## 1.30.0
 - **Freigaben:** Jede Person kann ihre Medikation anderen App-Nutzern freigeben (Einstellen → 👥 Freigaben) – wählbar *nur ansehen*, *ansehen und Einnahmen bestätigen* oder *ansehen und bearbeiten*. Die freigegebene Person bekommt eine Mitteilung und wählt sie oben unter „👥 Ansicht von“; ein Hinweis zeigt, was sie darf. Einstellungen und Freigaben bleiben beim Besitzer. Erhaltene Freigaben lassen sich selbst entfernen
 - Bei *nur ansehen* sind die Knöpfe zum Ändern ausgeblendet; der Server prüft die Rechte bei jeder Anfrage

@@ -209,7 +209,7 @@ Je Person (`<person>` = Profilname in Kleinbuchstaben, z. B. `erika`):
 |---|---|
 | `sensor.medikamente_<person>_naechste_einnahme` | Zeitpunkt der nächsten Einnahme, Attribut `medikamente` |
 | `sensor.medikamente_<person>_offen` | Anzahl fälliger, unbestätigter Einnahmen, Attribute `seit`, `stufe` |
-| `sensor.medikamente_<person>_essen` | `möglich` / `nicht essen`, Attribute `bis`, `voraussichtlich`, `sperrzeiten` – nach tatsächlichen Einnahmezeiten |
+| `sensor.medikamente_<person>_essen` | `möglich` / `nicht essen`, Attribute `bis`, `voraussichtlich`, `sperrzeiten`, `essfenster` (z. B. `16:30–19:00`), `sperrzeiten_liste` / `essfenster_liste` (je `von`/`bis` als Zeitstempel), `naechstes_essfenster` – nach tatsächlichen Einnahmezeiten und Mahlzeiten |
 | `sensor.medikamente_<person>_heute` | heute genommen, Attribute `geplant`, `ausgelassen`, `verpasst` |
 | `sensor.medikament_<person>_<medikament>_vorrat` | Vorrat je Medikament, Attribute `reichweite_tage`, `leer_am` |
 | `sensor.medikamente_<person>_beweglichkeit` | letzter Tagebuch-Zustand (`on`, `off`, `dyskinesie`, `schlaf`) |
