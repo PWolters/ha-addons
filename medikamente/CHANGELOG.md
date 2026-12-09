@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.30.2
+- Ärzte & Rezepte: Rot markierte Medikamente zeigen jetzt den Grund („noch 10 Tage“ bzw. „unter Mindestbestand“), dazu eine Zeile, was Rot bedeutet und ob schon angefordert wird
+
 ## 1.30.1
 - Sensor `…_essen`: neue Attribute `essfenster` (z. B. „16:30–19:00“), `essfenster_liste` und `sperrzeiten_liste` (von/bis als Zeitstempel für Automationen und Vorlagen) sowie `naechstes_essfenster`
 

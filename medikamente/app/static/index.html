@@ -1210,9 +1210,19 @@ async function ladeAerzte() {
       ${(a.urlaube || []).filter(u => !a.urlaub_jetzt || u.von !== a.urlaub_jetzt.von).map(u => `<div class="info">🏖 ${datumKurz(u.von)}–${datumKurz(u.bis)}</div>`).join("")}
       ${a.karte && a.karte.noetig ? `<div class="info"${a.karte.ok ? "" : ` style="color:#c62828"`}>💳 Karte ${a.karte.am ? `eingelesen am ${datumKurz(a.karte.am)}` : "noch nie eingelesen"}${a.karte.ok ? " ✓" : ` – im ${a.karte.quartal} <b>noch nicht</b>`}${a.zone ? ` · 📍 automatisch beim Besuch` : ""}</div>` : ""}
       <div class="info">${a.email ? `📧 ${esc(a.email)}` : "⚠️ keine E-Mail – Erinnerung zum Anrufen"}${a.telefon ? ` · 📞 <a href="tel:${esc(a.telefon)}">${esc(a.telefon)}</a>` : ""}</div>
-      <div class="info">${a.medikamente.length ? "Verschreibt: " + a.medikamente.map(m =>
-        `${a.faellig.includes(m.id) ? "<b style='color:#c62828'>" : ""}${esc(m.name)}${a.faellig.includes(m.id) ? "</b>" : ""}${m.angefordert_am ? " 📧" : ""}`).join(", ")
+      <div class="info">${a.medikamente.length ? "Verschreibt: " + a.medikamente.map(m => {
+          const k = (a.knapp || {})[m.id];
+          if (!k) return esc(m.name) + (m.angefordert_am ? " 📧" : "");
+          const grund = k.mindest ? "unter Mindestbestand"
+            : k.reicht !== null && k.reicht !== undefined ? `noch ${Math.max(0, Math.floor(k.reicht))} ${Math.floor(k.reicht) === 1 ? "Tag" : "Tage"}` : "knapp";
+          return `<b style="color:#c62828">${esc(m.name)}</b> <span style="color:#c62828">(${grund})</span>${m.angefordert_am ? " 📧" : ""}`;
+        }).join(", ")
         : "Noch keine Medikamente zugeordnet (beim Medikament unter „Verschreibt“)."}</div>
+      ${(a.faellig || []).length ? `<div class="info" style="font-size:13px">${a.ausloeser && a.ausloeser.length
+        ? "<span style='color:#c62828'>Rot</span> = wird jetzt angefordert (die Mail geht beim nächsten Durchlauf raus)."
+        : (a.faellig.every(id => a.medikamente.find(m => m.id === id && m.angefordert_am))
+          ? "<span style='color:#c62828'>Rot</span> = knapp, Rezept ist schon angefordert (📧)."
+          : "<span style='color:#c62828'>Rot</span> = läuft bald aus und wird bei der nächsten Anforderung mitbestellt. Von selbst angefordert wird erst, wenn ein Medikament nur noch für die eingestellten Tage reicht – oder sofort mit „Rezept anfordern“.")}</div>` : ""}
       <div class="reihe" style="margin-top:8px">
         ${(a.urlaub_jetzt && a.urlaub_jetzt.modus === "im_urlaub" ? a.vertretung_email : a.email) && a.medikamente.length ? `<button class="klein" data-anfordern="${a.id}">📧 Rezept anfordern</button>` : ""}
         ${a.karte && a.karte.noetig && !a.karte.ok ? `<button class="klein" data-karte="${a.id}">💳 Heute eingelesen</button>` : ""}

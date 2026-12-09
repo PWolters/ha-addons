@@ -585,6 +585,10 @@ def app_erstellen(d):
                                                  "angefordert_am": m["angefordert_am"]}
                                                 for m in meds if m["arzt_id"] == a["id"]],
                            "faellig": [m["id"] for m in l["faellig"]],
+                           "knapp": {str(m["id"]): {"reicht": m["reichweite"], "unter": bool(m.get("unter")),
+                                                    "mindest": m.get("mindestbestand") is not None
+                                                    and m["vorrat"] <= m["mindestbestand"]}
+                                     for m in l["faellig"]},
                            "ausloeser": [m["id"] for m in l["ausloeser"]]})
         try:
             zonen = (await d.auswahllisten())["zonen"]
