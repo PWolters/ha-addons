@@ -30,6 +30,10 @@ KLEIN = ParagraphStyle("k", parent=TEXT, fontSize=9, leading=11, textColor=color
 ZELLE = ParagraphStyle("z", parent=TEXT, fontSize=11, leading=13)
 MENGE = ParagraphStyle("m", parent=TEXT, fontSize=14, leading=16, alignment=1)
 RECHTS = ParagraphStyle("r", parent=ZELLE, alignment=2)
+EINHEIT_KURZ = {"Tablette": "Tbl.", "Kapsel": "Kps.", "Tropfen": "Tr.", "Hub": "Hübe",
+                "Pflaster": "Pfl.", "Beutel": "Btl.", "Ampulle": "Amp.", "Zäpfchen": "Zpf."}
+VORRAT = ParagraphStyle("vr", parent=TEXT, fontSize=9, leading=10.5, alignment=1)
+HINWEIS = ParagraphStyle("hw", parent=TEXT, fontSize=9.5, leading=11)
 ZENTRIERT_KLEIN = ParagraphStyle("zk", parent=TEXT, fontSize=7.5, leading=9, alignment=1,
                                  textColor=colors.HexColor("#555555"))
 
@@ -490,11 +494,21 @@ def erstellen(db, pers, name="", jetzt=None, extra=None):
     nummern = {}
 
     if zeilen:
-        # Bei sehr vielen Einnahmezeiten werden die Spalten schmaler
-        summe_breite = 15 * mm
-        zeit_breite = max(15 * mm, min(24 * mm, (breite - 150 * mm - summe_breite) / max(len(zeiten), 1)))
-        hinweis_breite = breite - 9 * mm - 58 * mm - 28 * mm - zeit_breite * len(zeiten) - summe_breite
-        kopf = ["", "Medikament", "Stärke"] + list(zeiten) + ["Summe", "Hinweise"]
+        # Bei sehr vielen Einnahmezeiten werden die Spalten schmaler. Mit der Vorratsspalte
+        # rücken Name, Stärke und Uhrzeiten etwas zusammen, damit die Hinweise nicht
+        # umbrechen und die Tabelle auf der ersten Seite bleibt.
+        vorrat = extra.get("vorrat") or {}
+        mit_vorrat = bool(vorrat)
+        summe_breite = 15 * mm if not mit_vorrat else 14 * mm
+        vorrat_breite = 27 * mm if mit_vorrat else 0
+        name_breite, staerke_breite = (50 * mm, 25 * mm) if mit_vorrat else (58 * mm, 28 * mm)
+        zeit_breite = max(12 * mm if mit_vorrat else 15 * mm,
+                          min(24 * mm, (breite - 150 * mm - summe_breite - vorrat_breite) / max(len(zeiten), 1)))
+        hinweis_breite = (breite - 9 * mm - name_breite - staerke_breite - zeit_breite * len(zeiten)
+                          - summe_breite - vorrat_breite)
+        kopf = ["", "Medikament", "Stärke"] + list(zeiten) + ["Summe"] + (["Vorrat"] if mit_vorrat else []) + ["Hinweise"]
+        grenze = extra.get("warnung_tage") or 0
+        knapp_zeilen, vorrat_gezeigt = [], set()
         spalten_summe = {zeit: 0.0 for zeit in zeiten}
         daten = [kopf]
         for nr, z in enumerate(zeilen, start=1):
@@ -517,19 +531,39 @@ def erstellen(db, pers, name="", jetzt=None, extra=None):
                 zellen.append(Paragraph(zahl(menge), MENGE) if menge else
                               Paragraph('<font color="#bbbbbb">–</font>', MENGE))
             zeilen_summe = sum(z["mengen"].values())
+            vorrat_zelle = []
+            if mit_vorrat:
+                # Restbestand und Reichweite – bei Mehrfachzeilen nur einmal je Medikament
+                v = vorrat.get(m["id"], {})
+                if m["id"] in vorrat_gezeigt:
+                    text = '<font color="#888888">s. o.</font>'
+                elif m["vorrat"] is None:
+                    text = '<font color="#888888">–</font>'
+                else:
+                    text = f"<b>{zahl(m['vorrat'])}</b> {EINHEIT_KURZ.get(m['einheit'], 'St.')}"
+                    if v.get("reichweite") is not None and v.get("leer_am"):
+                        tage = int(v["reichweite"])
+                        bis = datetime.strptime(v["leer_am"], "%Y-%m-%d").strftime("%d.%m.")
+                        text += f" · {tage} {'Tag' if tage == 1 else 'Tage'}<br/>bis {bis}"
+                        if grenze and v["reichweite"] <= grenze:
+                            knapp_zeilen.append(len(daten))
+                vorrat_gezeigt.add(m["id"])
+                vorrat_zelle = [Paragraph(text, VORRAT)]
             daten.append([Nummer(nr), _name_zelle(db, m),
                           Paragraph(m["staerke"] or "", RECHTS)] + zellen +
-                         [Paragraph(f"<b>{zahl(zeilen_summe)}</b>", MENGE),
-                          Paragraph("<br/>".join(hinweise), ZELLE)])
+                         [Paragraph(f"<b>{zahl(zeilen_summe)}</b>", MENGE)] + vorrat_zelle +
+                         [Paragraph("<br/>".join(hinweise), HINWEIS)])
         gesamt = sum(spalten_summe.values())
         summen_zeile = len(daten)
         daten.append(["", Paragraph("<b>Summe je Uhrzeit</b>", ZELLE), ""] +
                      [Paragraph(f"<b>{zahl(spalten_summe[zeit])}</b>" if spalten_summe[zeit] else
                                 '<font color="#bbbbbb">–</font>', MENGE) for zeit in zeiten] +
-                     [Paragraph(f'<font size=15><b>{zahl(gesamt)}</b></font>', MENGE),
-                      Paragraph("Stück am Tag insgesamt", ZELLE)])
-        t = Table(daten, colWidths=[9 * mm, 58 * mm, 28 * mm] + [zeit_breite] * len(zeiten) +
-                  [summe_breite, max(hinweis_breite, 38 * mm)], repeatRows=1)
+                     [Paragraph(f'<font size=15><b>{zahl(gesamt)}</b></font>', MENGE)] +
+                     ([""] if mit_vorrat else []) +
+                     [Paragraph("Stück am Tag insgesamt", ZELLE)])
+        t = Table(daten, colWidths=[9 * mm, name_breite, staerke_breite] + [zeit_breite] * len(zeiten) +
+                  [summe_breite] + ([vorrat_breite] if mit_vorrat else []) +
+                  [max(hinweis_breite, 38 * mm)], repeatRows=1)
         stil = [
             ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
             ("FONTSIZE", (0, 0), (-1, 0), 10),
@@ -555,11 +589,22 @@ def erstellen(db, pers, name="", jetzt=None, extra=None):
                  ("SPAN", (1, summen_zeile), (2, summen_zeile)),
                  ("LINEABOVE", (0, summen_zeile), (-1, summen_zeile), 1.2, colors.HexColor("#607d8b")),
                  ("LINEBEFORE", (summe_spalte, 0), (summe_spalte, -1), 1.2, colors.HexColor("#607d8b"))]
+        if mit_vorrat:
+            vs = summe_spalte + 1
+            stil += [("LEFTPADDING", (3, 0), (2 + len(zeiten), -1), 1),
+                     ("RIGHTPADDING", (3, 0), (2 + len(zeiten), -1), 1),
+                     ("FONTSIZE", (3, 0), (2 + len(zeiten), 0), 9.5),
+                     ("LINEBEFORE", (vs, 0), (vs, -1), 1.2, colors.HexColor("#607d8b")),
+                     ("ALIGN", (vs, 0), (vs, 0), "CENTER"),
+                     ("LEFTPADDING", (vs, 0), (vs, -1), 2), ("RIGHTPADDING", (vs, 0), (vs, -1), 2)]
+            stil += [("BACKGROUND", (vs, i), (vs, i), colors.HexColor("#ffebee")) for i in knapp_zeilen]
         t.setStyle(TableStyle(stil))
         teile.append(t)
         teile.append(Spacer(1, 2 * mm))
         teile.append(Paragraph("Zahlen = Stück je Einnahme (½ = halbe Tablette) · Summe = Stück am Tag je "
                                "Medikament bzw. je Uhrzeit, unten rechts alle zusammen"
+                               + (" · Vorrat = Restbestand, reicht noch so viele Tage, bis zum Datum"
+                                  + (f" (rot: höchstens {grenze} Tage)" if grenze else "") if mit_vorrat else "")
                                + (" · <b>aut idem</b> = nicht gegen ein anderes Präparat austauschen"
                                   if any(z["medikament"].get("aut_idem") for z in zeilen) else ""), KLEIN))
         teile.extend(zeitachse(db, pers, breite, nummern))

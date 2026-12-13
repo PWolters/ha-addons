@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.30.3
+- Medikationsplan: neue Spalte **Vorrat** in der Tabelle – Restbestand, Reichweite in Tagen und „bis“-Datum (rot hinterlegt, wenn knapp). Name, Stärke und Uhrzeitspalten rücken dafür etwas zusammen, Hinweise in kleinerer Schrift – die Tabelle bleibt auf der ersten Seite (jetzt passen sogar 13 Zeilen)
+
 ## 1.30.2
 - Ärzte & Rezepte: Rot markierte Medikamente zeigen jetzt den Grund („noch 10 Tage“ bzw. „unter Mindestbestand“), dazu eine Zeile, was Rot bedeutet und ob schon angefordert wird
 
