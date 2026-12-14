@@ -4,6 +4,7 @@ Einstiegspunkt: Optionen laden, Zeitplan, stdin-Befehle und Weboberfläche start
 """
 
 import asyncio
+import faulthandler
 import json
 import logging
 import os
@@ -131,6 +132,8 @@ async def main():
         datefmt="%Y-%m-%d %H:%M:%S",
     )
     logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
+    # Bei einem Absturz in nativem Code den Stack ins Protokoll schreiben
+    faulthandler.enable()
     # SMB-Bibliotheken: Kerberos-Hinweise und Protokolldetails nur bei Problemen
     for name in ("spnego", "smbprotocol", "smbclient"):
         logging.getLogger(name).setLevel(logging.WARNING)

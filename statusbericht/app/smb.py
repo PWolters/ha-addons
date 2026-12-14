@@ -1,15 +1,24 @@
 """
 Ablage auf einer SMB-Freigabe (Windows-Freigabe, NAS, Samba).
 
-Nutzt smbprotocol (SMB 2/3, reines Python). Der Zielordner kann die
-Platzhalter {jahr} und {monat} enthalten; sie werden mit dem Beginn des
-Berichtszeitraums gefüllt, z. B.  Statusberichte\\{jahr}\\{monat}.
+Nutzt smbprotocol (SMB 2/3). Der Zielordner kann die Platzhalter {jahr} und
+{monat} enthalten; sie werden mit dem Beginn des Berichtszeitraums gefüllt,
+z. B.  Statusberichte\\{jahr}\\{monat}.
+
+Jeder SMB-Vorgang läuft in einem eigenen Python-Prozess (dieses Modul als
+Skript). Stürzt dabei eine native Bibliothek ab (Kryptografie, Netzwerk), bleibt
+das Add-on am Leben; der Absturzgrund samt C-Stack (faulthandler) landet im
+Protokoll und als Fehlermeldung in der Oberfläche.
 """
 
 import asyncio
+import json
 import logging
 import os
 import shutil
+import signal
+import sys
+from datetime import date
 
 _LOGGER = logging.getLogger("statusbericht.smb")
 
@@ -103,7 +112,6 @@ def _hochladen(optionen, pfad, von=None):
     finally:
         # Verbindungen nicht offen halten – der nächste Bericht kommt erst morgen
         smbclient.reset_connection_cache()
-    _LOGGER.info("Auf SMB abgelegt: %s", ziel)
     return ziel
 
 
@@ -123,10 +131,78 @@ def _pruefen(optionen):
     return {"ziel": ziel_text(optionen), "eintraege": len(eintraege)}
 
 
+# --------------------------------------------------------------------------
+# Ausführung im eigenen Prozess
+# --------------------------------------------------------------------------
+
+ZEITLIMIT = 120
+
+
+async def _im_prozess(auftrag):
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable, "-X", "faulthandler", os.path.abspath(__file__),
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE)
+    try:
+        aus, err = await asyncio.wait_for(
+            proc.communicate(json.dumps(auftrag).encode()), ZEITLIMIT)
+    except asyncio.TimeoutError:
+        proc.kill()
+        await proc.wait()
+        raise SmbFehler(f"Zeitüberschreitung nach {ZEITLIMIT} s – Server antwortet nicht")
+    fehlerausgabe = err.decode("utf-8", "replace").strip()
+    if proc.returncode != 0:
+        if proc.returncode < 0:
+            try:
+                name = signal.Signals(-proc.returncode).name
+            except ValueError:
+                name = f"Signal {-proc.returncode}"
+            grund = f"abgestürzt ({name})"
+        else:
+            grund = f"mit Code {proc.returncode} beendet"
+        _LOGGER.error("SMB-Prozess %s. Ausgabe:\n%s", grund, fehlerausgabe[-4000:])
+        letzte = fehlerausgabe.splitlines()[-1] if fehlerausgabe else ""
+        raise SmbFehler(f"SMB-Modul {grund}" + (f": {letzte}" if letzte else "")
+                        + " – Details im Protokoll")
+    if fehlerausgabe:
+        _LOGGER.debug("SMB-Prozess: %s", fehlerausgabe[-2000:])
+    try:
+        ergebnis = json.loads(aus.decode())
+    except ValueError:
+        raise SmbFehler("SMB-Modul lieferte keine gültige Antwort – Details im Protokoll")
+    if "fehler" in ergebnis:
+        raise SmbFehler(ergebnis["fehler"])
+    return ergebnis["ergebnis"]
+
+
 async def hochladen(optionen, pfad, von=None):
-    return await asyncio.to_thread(_hochladen, optionen, pfad, von)
+    ziel = await _im_prozess({"aktion": "hochladen", "optionen": optionen, "pfad": pfad,
+                              "von": von.isoformat() if von else None})
+    _LOGGER.info("Auf SMB abgelegt: %s", ziel)
+    return ziel
 
 
 async def pruefen(optionen):
     """Meldet sich an und liest die Freigabe – zum Testen der Einstellungen."""
-    return await asyncio.to_thread(_pruefen, optionen)
+    return await _im_prozess({"aktion": "pruefen", "optionen": optionen})
+
+
+def _hauptprogramm():
+    logging.basicConfig(level=logging.WARNING, stream=sys.stderr,
+                        format="%(levelname)s [%(name)s] %(message)s")
+    auftrag = json.load(sys.stdin)
+    try:
+        if auftrag["aktion"] == "pruefen":
+            ergebnis = _pruefen(auftrag["optionen"])
+        else:
+            von = date.fromisoformat(auftrag["von"][:10]) if auftrag.get("von") else None
+            ergebnis = _hochladen(auftrag["optionen"], auftrag["pfad"], von)
+        print(json.dumps({"ergebnis": ergebnis}))
+    except SmbFehler as e:
+        print(json.dumps({"fehler": str(e)}))
+    except Exception as e:
+        print(json.dumps({"fehler": fehlertext(e)}))
+
+
+if __name__ == "__main__":
+    _hauptprogramm()

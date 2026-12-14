@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.2
+- Behoben: Das Add-on beendete sich bei „SMB prüfen“ bzw. beim Ablegen ohne Fehlermeldung. SMB läuft jetzt in einem eigenen Prozess – stürzt dort eine Bibliothek ab, bleibt das Add-on am Leben, die Oberfläche zeigt „SMB-Modul abgestürzt“ und das Protokoll den genauen Grund (inkl. C-Stack)
+- Zeitlimit von 120 s je SMB-Vorgang
+- Absturzdiagnose (faulthandler) auch für das Add-on selbst eingeschaltet
+
 ## 1.6.1
 - Protokoll: Debug-Meldungen der SMB-Bibliotheken (z. B. „Python gssapi not available“) ausgeblendet – sie sind harmlos, die Anmeldung läuft über NTLM
 
