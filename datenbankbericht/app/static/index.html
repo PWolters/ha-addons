@@ -26,7 +26,10 @@
   label { display:inline-flex; gap:6px; align-items:center; margin-left:12px; }
   table { width:100%; border-collapse:collapse; font-size:14px; }
   td { padding:8px 4px; border-bottom:1px solid var(--linie); }
-  td:last-child { text-align:right; white-space:nowrap; }
+  td:last-child:not(:first-child) { text-align:right; white-space:nowrap; }
+  .alarm { border-left:4px solid var(--fehler); }
+  .alarm strong { color:var(--fehler); }
+  .alarm pre { white-space:pre-wrap; font-size:12px; margin:8px 0 0; }
   a { color:var(--akzent); }
   #meldung { margin-top:12px; font-size:14px; }
   #meldung.fehler { color:var(--fehler); }
@@ -36,6 +39,11 @@
 <main>
   <h1>Datenbankbericht</h1>
   <div class="leise" id="info">…</div>
+
+  <div class="karte alarm" id="alarm" hidden>
+    <strong id="alarm_titel"></strong>
+    <pre id="alarm_text"></pre>
+  </div>
 
   <div class="karte">
     <button id="los">Jetzt erstellen</button>
@@ -60,9 +68,13 @@ async function laden() {
   const r = await fetch("api/status");
   const s = await r.json();
   let info = `Täglich um ${s.uhrzeit} Uhr`;
-  info += s.mail ? ` · Mail an ${s.empfaenger.join(", ")}` : " · ohne Mail";
-  if (s.letzter_lauf) info += ` · zuletzt ${s.letzter_lauf.zeit} (${s.letzter_lauf.groesse})`;
+  if (!s.mail) info += " · ohne Mail";
+  else if (!s.empfaenger.length) info += " · Mail aktiv, aber kein Empfänger eingetragen";
+  else info += ` · Mail an ${s.empfaenger.join(", ")}`;
+  const l = s.letzter_lauf;
+  if (l) info += ` · zuletzt ${l.zeit} (${l.groesse}, ${l.zustand})`;
   $("info").textContent = info;
+  zeigeAlarm(l);
   $("los").disabled = s.laeuft;
   const t = $("liste");
   t.replaceChildren();
@@ -82,6 +94,16 @@ async function laden() {
     knopf.onclick = () => mailen(b.datei, knopf);
     z.insertCell().append(knopf);
   }
+}
+
+function zeigeAlarm(l) {
+  const kaputt = l && l.intakt === false;
+  const fehler = (l && l.fehler) || [];
+  $("alarm").hidden = !(kaputt || fehler.length);
+  $("alarm_titel").textContent = kaputt
+    ? "Die Datenbank ist beschädigt – Details und Reparatur im Bericht bzw. in der Dokumentation"
+    : "Nicht alle Auswertungen waren möglich";
+  $("alarm_text").textContent = fehler.join("\n");
 }
 
 async function mailen(datei, knopf) {
@@ -104,7 +126,7 @@ $("los").onclick = async () => {
                                              body: JSON.stringify({ mailen: $("mailen").checked }) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.fehler || r.status);
-    meldung(`Fertig in ${d.dauer_s} s – Datenbank ${d.groesse}` + (d.gemailt ? `, an ${d.gemailt} gemailt.` : "."));
+    meldung(`Fertig in ${d.dauer_s} s – Datenbank ${d.groesse}, Zustand: ${d.zustand}` + (d.gemailt ? `, an ${d.gemailt} gemailt.` : "."), d.intakt === false);
   } catch (e) { meldung("Fehler: " + e.message, true); }
   laden();
 };

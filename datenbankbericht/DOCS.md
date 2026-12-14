@@ -47,6 +47,7 @@ Recorder-Bereinigung um 04:12 Uhr.
 |---|---|
 | `uhrzeit` | Wann der Bericht täglich erstellt wird, z. B. `06:00` |
 | `db_url` | Leer = automatisch (siehe oben) |
+| `integritaetspruefung` | SQLite vor der Auswertung auf Beschädigungen prüfen |
 | `top_anzahl` | Wie viele Entitäten und Statistiken aufgelistet werden |
 | `verlauf_tage` | Zeitraum des Größen-Diagramms |
 | `mail` | Automatisch per E-Mail verschicken |
@@ -56,6 +57,31 @@ Recorder-Bereinigung um 04:12 Uhr.
 | `aufbewahrung_tage` | Ältere Berichte löschen, `0` = nie |
 
 Die Berichte liegen unter `/share/datenbankbericht/`.
+
+## Beschädigte Datenbank
+
+Meldet der Bericht **„Die Datenbank ist beschädigt“** (bzw. SQLite
+„database disk image is malformed“), lässt sich die SQLite-Datei meist mit
+`.recover` retten. Im Terminal-Add-on (SSH & Web Terminal, dort ist `sqlite3`
+enthalten):
+
+```bash
+ha core stop
+cd /config
+cp home-assistant_v2.db home-assistant_v2.db.defekt          # Sicherung
+sqlite3 home-assistant_v2.db ".recover" | sqlite3 home-assistant_v2.repariert.db
+sqlite3 home-assistant_v2.repariert.db "PRAGMA integrity_check;"   # muss "ok" ausgeben
+mv home-assistant_v2.repariert.db home-assistant_v2.db
+rm -f home-assistant_v2.db-wal home-assistant_v2.db-shm
+ha core start
+```
+
+Vor `.recover` müssen HA gestoppt und `home-assistant_v2.db-wal` verschwunden
+sein (HA schreibt sie beim Stoppen zurück). Liefert `integrity_check` danach
+nicht `ok` oder startet HA nicht sauber, bleibt als letzter Weg: Datei
+umbenennen, HA legt eine neue an – Verlauf und Langzeitstatistiken
+(Energie-Dashboard!) gehen dabei verloren. Die Sicherung `.defekt` erst
+löschen, wenn alles läuft.
 
 ## Weboberfläche
 

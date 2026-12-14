@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0
+- Neu: Integritätsprüfung (PRAGMA quick_check) bei SQLite – eine beschädigte Datenbank wird oben im PDF rot gemeldet, im Betreff der Mail markiert und in der Oberfläche angezeigt; Event `datenbankbericht_erstellt` enthält `intakt` und `zustand`
+- Der Bericht entsteht jetzt auch bei beschädigter Datenbank: Jede Auswertung läuft für sich, fehlgeschlagene Teile werden im Bericht aufgeführt (vorher brach alles mit „database disk image is malformed“ ab)
+- Neue Option `integritaetspruefung` (Standard: an)
+- Oberfläche: Hinweis, wenn Mail aktiv, aber kein Empfänger eingetragen ist; „Noch keine Berichte“ wird links ausgerichtet
+
 ## 1.0.0
 - Erste Version: tägliche Analyse der Recorder-Datenbank (SQLite oder MariaDB/MySQL) als PDF per E-Mail
 - Gesamtgröße mit Veränderung zum letzten Bericht und Verlaufsdiagramm

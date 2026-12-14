@@ -11,6 +11,9 @@ configuration:
   verlauf_tage:
     name: Verlauf (Tage)
     description: Zeitraum des Diagramms zur Datenbankgröße.
+  integritaetspruefung:
+    name: Integritätsprüfung
+    description: SQLite vor der Auswertung auf Beschädigungen prüfen (PRAGMA quick_check). Bei sehr großen Datenbanken dauert das einige Minuten.
   mail:
     name: E-Mail versenden
     description: Bericht automatisch per E-Mail verschicken.

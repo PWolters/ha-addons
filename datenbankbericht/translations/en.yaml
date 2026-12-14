@@ -11,6 +11,9 @@ configuration:
   verlauf_tage:
     name: History (days)
     description: Period of the database size chart.
+  integritaetspruefung:
+    name: Integrity check
+    description: Check the SQLite database for corruption before the analysis (PRAGMA quick_check). Takes a few minutes on very large databases.
   mail:
     name: Send e-mail
     description: Send the report by e-mail automatically.

@@ -21,7 +21,9 @@ TEXT = colors.HexColor("#1f1f1f")
 TEXT_LEISE = colors.HexColor("#6b6b6b")
 LINIE = colors.HexColor("#e7e7e7")
 FLAECHE = colors.HexColor("#f5f7fa")
-WARNUNG = colors.HexColor("#b35c00")
+KRITISCH = colors.HexColor("#c62828")
+KRITISCH_FLAECHE = colors.HexColor("#fdecea")
+GUT = colors.HexColor("#2e7d32")
 
 BREITE, HOEHE = A4
 RAND = 16 * mm
@@ -40,6 +42,9 @@ S_KLEIN = ParagraphStyle("klein", fontName="Helvetica", fontSize=7, leading=9,
 S_ZELLE = ParagraphStyle("zelle", fontName="Helvetica", fontSize=8, leading=9.5,
                          textColor=TEXT)
 S_ZAHL = ParagraphStyle("zahl", parent=S_ZELLE, alignment=TA_RIGHT)
+S_ALARM_T = ParagraphStyle("alarmt", fontName="Helvetica-Bold", fontSize=10.5, leading=13,
+                           textColor=KRITISCH)
+S_MONO = ParagraphStyle("mono", fontName="Courier", fontSize=7, leading=8.5, textColor=TEXT)
 S_KPI_W = ParagraphStyle("kpiw", fontName="Helvetica-Bold", fontSize=15, leading=18,
                          textColor=TEXT)
 S_KPI_L = ParagraphStyle("kpil", fontName="Helvetica", fontSize=7.5, leading=9,
@@ -136,6 +141,51 @@ def _kpis(eintraege):
     return t
 
 
+def zustand_text(a):
+    """Kurzer Zustand für Mail und Oberfläche."""
+    z = a.get("zustand") or {}
+    if z.get("intakt") is False:
+        return "BESCHÄDIGT"
+    if a.get("fehler"):
+        return "unvollständig ausgewertet"
+    if z.get("intakt"):
+        return "intakt"
+    return "nicht geprüft"
+
+
+def _alarm(a):
+    """Rote Warnbox bei beschädigter Datenbank oder fehlgeschlagenen Auswertungen."""
+    z = a.get("zustand") or {}
+    meldungen = list(z.get("meldungen") or [])
+    fehler = list(a.get("fehler") or [])
+    if z.get("intakt") is not False and not fehler:
+        return None
+    inhalt = []
+    if z.get("intakt") is False:
+        inhalt.append(Paragraph("Achtung: Die Datenbank ist beschädigt", S_ALARM_T))
+        inhalt.append(Paragraph(
+            "Die Integritätsprüfung (PRAGMA quick_check) hat Fehler gefunden. Home Assistant "
+            "schreibt eventuell weiter, aber Verlauf und Statistiken können verloren gehen. "
+            "Teile dieses Berichts fehlen möglicherweise. Reparatur: siehe Dokumentation des "
+            "Add-ons, Abschnitt „Beschädigte Datenbank“.", S_TEXT))
+    else:
+        inhalt.append(Paragraph("Achtung: Nicht alle Auswertungen waren möglich", S_ALARM_T))
+    zeilen = meldungen[:8] + fehler[:8]
+    if zeilen:
+        inhalt.append(Spacer(1, 1.5 * mm))
+        for m in zeilen:
+            inhalt.append(Paragraph(_esc(m)[:300], S_MONO))
+    t = Table([[inhalt]], colWidths=[NUTZBREITE])
+    t.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), KRITISCH_FLAECHE),
+        ("LINEBEFORE", (0, 0), (0, -1), 3, KRITISCH),
+        ("TOPPADDING", (0, 0), (-1, -1), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+        ("LEFTPADDING", (0, 0), (-1, -1), 9),
+    ]))
+    return t
+
+
 def _verlaufsdiagramm(verlauf, tz):
     """Liniendiagramm der Gesamtgröße der letzten Tage."""
     punkte = [(p["zeitpunkt"], p["gesamt_bytes"]) for p in verlauf if p.get("gesamt_bytes")]
@@ -196,6 +246,11 @@ def pdf_erzeugen(pfad, a, tz, namen, verlauf, vorher, top=25):
     story.append(Paragraph(unter, S_UNTER))
     story.append(Spacer(1, 6 * mm))
 
+    alarm = _alarm(a)
+    if alarm:
+        story.append(alarm)
+        story.append(Spacer(1, 4 * mm))
+
     # Kennzahlen
     tab = {t["name"]: t for t in a["tabellen"]}
     zustaende = (tab.get("states") or {}).get("zeilen")
@@ -223,6 +278,8 @@ def pdf_erzeugen(pfad, a, tz, namen, verlauf, vorher, top=25):
 
     if a["typ"] == "sqlite" and a.get("dateien"):
         teile = " · ".join(f"{_esc(n)} {groesse(b)}" for n, b in a["dateien"].items())
+        if (a.get("zustand") or {}).get("intakt"):
+            teile += " · Integritätsprüfung: <font color='#2e7d32'>ok</font>"
         story.append(Spacer(1, 2 * mm))
         story.append(Paragraph(f"Dateien: {teile}", S_KLEIN))
 

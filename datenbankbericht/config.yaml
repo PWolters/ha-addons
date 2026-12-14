@@ -1,5 +1,5 @@
 name: Datenbankbericht
-version: "1.0.0"
+version: "1.1.0"
 slug: datenbankbericht
 description: Tägliche PDF-Auswertung der Recorder-Datenbank – Tabellen, Entitäten, Statistiken per E-Mail · Daily PDF report of what fills your recorder database, sent by e-mail
 url: https://github.com/PWolters/ha-addons/tree/main/datenbankbericht
@@ -23,6 +23,7 @@ options:
   db_url: ""
   top_anzahl: 25
   verlauf_tage: 30
+  integritaetspruefung: true
   mail: true
   mail_empfaenger: []
   smtp_server: ""
@@ -38,6 +39,7 @@ schema:
   db_url: password?
   top_anzahl: int(5,100)
   verlauf_tage: int(7,365)
+  integritaetspruefung: bool
   mail: bool
   mail_empfaenger:
     - email

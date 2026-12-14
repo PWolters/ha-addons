@@ -98,7 +98,8 @@ class Dienst:
             raise RuntimeError("Es läuft bereits eine Analyse")
         async with self._sperre:
             url, _ = analyse.db_url_ermitteln(self.optionen.get("db_url"))
-            a = await asyncio.to_thread(analyse.analysieren, url)
+            a = await asyncio.to_thread(analyse.analysieren, url,
+                                        self.optionen.get("integritaetspruefung", True))
             namen = await self.anzeigenamen()
 
             verlauf = self.verlauf_laden()
@@ -128,9 +129,14 @@ class Dienst:
                 "groesse": bericht.groesse(a["gesamt_bytes"]),
                 "dauer_s": a.get("dauer_s"),
                 "gemailt": gemailt,
+                "zustand": bericht.zustand_text(a),
+                "intakt": (a.get("zustand") or {}).get("intakt"),
+                "fehler": a.get("fehler") or [],
             }
             await self.event("datenbankbericht_erstellt", {
                 "datei": pfad, "gesamt_bytes": a["gesamt_bytes"],
+                "intakt": (a.get("zustand") or {}).get("intakt"),
+                "zustand": bericht.zustand_text(a),
                 "gemailt": bool(gemailt)})
             return self.letzter_lauf
 
@@ -144,8 +150,15 @@ class Dienst:
         except ValueError:
             pass
         text = f"Datenbankbericht vom {datum} im Anhang."
+        betreff = f"Datenbankbericht {datum}"
         if a:
+            zustand = bericht.zustand_text(a)
+            if zustand == "BESCHÄDIGT":
+                betreff = f"⚠ Datenbank beschädigt – {betreff}"
+            elif a.get("fehler"):
+                betreff = f"⚠ {betreff} (unvollständig)"
             text = (f"Datenbankbericht vom {datum}\n\n"
+                    f"Zustand: {zustand}\n"
                     f"Gesamtgröße: {bericht.groesse(a['gesamt_bytes'])}")
             if vorher and vorher.get("gesamt_bytes"):
                 text += f" ({bericht.delta_groesse(a['gesamt_bytes'] - vorher['gesamt_bytes'])}" \
@@ -155,8 +168,12 @@ class Dienst:
                 text += "\n\nGrößte Entitäten:\n" + "\n".join(
                     f"  {e['entity_id']}: {bericht.groesse(e['bytes'])}, "
                     f"{bericht.zahl(e['zeilen'])} Zeilen" for e in top)
+            meldungen = ((a.get("zustand") or {}).get("meldungen") or [])[:5] + \
+                (a.get("fehler") or [])[:5]
+            if meldungen:
+                text += "\n\nGefundene Fehler:\n" + "\n".join(f"  {m}" for m in meldungen)
             text += "\n\nDetails im PDF-Anhang."
-        return await mail.senden(self.optionen, f"Datenbankbericht {datum}", text, pfad)
+        return await mail.senden(self.optionen, betreff, text, pfad)
 
     def berichte(self):
         liste = []

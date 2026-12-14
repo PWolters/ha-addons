@@ -138,6 +138,10 @@ class Verbindung:
 # Einzelne Auswertungen
 # --------------------------------------------------------------------------
 
+def _text(e):
+    return str(e) or type(e).__name__
+
+
 def _tabellen_namen(v):
     if v.typ == "sqlite":
         return [r[0] for r in v.abfrage(
@@ -183,12 +187,37 @@ def _anteil(byte_tabelle, teil, summe):
     return int(byte_tabelle * teil / summe)
 
 
-def _entitaeten(v, groessen, seit):
-    zeilen = v.abfrage(
-        "SELECT m.metadata_id, m.entity_id, COUNT(*), "
-        "SUM(CASE WHEN s.last_updated_ts >= ? THEN 1 ELSE 0 END) "
-        "FROM states s JOIN states_meta m ON s.metadata_id = m.metadata_id "
-        "GROUP BY m.metadata_id, m.entity_id", (seit,))
+def _entitaeten_einzeln(v, seit):
+    """
+    Ersatz bei beschädigter Datenbank: jede Entität einzeln zählen (über den
+    Index auf metadata_id). Nur Entitäten in beschädigten Bereichen fehlen.
+    """
+    zeilen, unlesbar = [], []
+    for mid, eid in v.abfrage("SELECT metadata_id, entity_id FROM states_meta"):
+        try:
+            anzahl, anzahl_24h = v.abfrage(
+                "SELECT COUNT(*), SUM(CASE WHEN last_updated_ts >= ? THEN 1 ELSE 0 END) "
+                "FROM states WHERE metadata_id = ?", (seit, mid))[0]
+            if anzahl:
+                zeilen.append((mid, eid, anzahl, anzahl_24h))
+        except Exception:
+            unlesbar.append(eid)
+    return zeilen, unlesbar
+
+
+def _entitaeten(v, groessen, seit, fehler=None):
+    try:
+        zeilen = v.abfrage(
+            "SELECT m.metadata_id, m.entity_id, COUNT(*), "
+            "SUM(CASE WHEN s.last_updated_ts >= ? THEN 1 ELSE 0 END) "
+            "FROM states s JOIN states_meta m ON s.metadata_id = m.metadata_id "
+            "GROUP BY m.metadata_id, m.entity_id", (seit,))
+    except Exception as e:
+        _LOGGER.warning("Entitäten gesamt nicht lesbar (%s) – zähle einzeln", e)
+        zeilen, unlesbar = _entitaeten_einzeln(v, seit)
+        if fehler is not None:
+            fehler.append(f"Entitäten: {_text(e)} – einzeln gezählt, {len(unlesbar)} nicht lesbar"
+                          + (f" (z. B. {', '.join(unlesbar[:5])})" if unlesbar else ""))
     attr = {}
     try:
         attr = {r[0]: int(r[1] or 0) for r in v.abfrage(
@@ -199,6 +228,8 @@ def _entitaeten(v, groessen, seit):
             "GROUP BY x.metadata_id")}
     except Exception as e:
         _LOGGER.warning("Attributgrößen nicht ermittelbar: %s", e)
+        if fehler is not None:
+            fehler.append(f"Attributgrößen: {_text(e)}")
 
     summe_zeilen = sum(int(r[2]) for r in zeilen) or 1
     summe_attr = sum(attr.values()) or 1
@@ -262,45 +293,74 @@ def _ereignisse(v, groessen, seit):
 
 
 # --------------------------------------------------------------------------
+# Zustand der Datenbank
+# --------------------------------------------------------------------------
+
+def _zustand(v):
+    """
+    SQLite: PRAGMA quick_check (liest jede Seite, prüft die Struktur).
+    Rückgabe: {"geprueft": bool, "intakt": bool|None, "meldungen": [...]}
+    """
+    if v.typ != "sqlite":
+        return {"geprueft": False, "intakt": None, "meldungen": []}
+    try:
+        zeilen = [r[0] for r in v.abfrage("PRAGMA quick_check(20)")]
+    except Exception as e:
+        return {"geprueft": True, "intakt": False, "meldungen": [_text(e)]}
+    intakt = zeilen == ["ok"]
+    return {"geprueft": True, "intakt": intakt, "meldungen": [] if intakt else zeilen}
+
+
+# --------------------------------------------------------------------------
 # Gesamtanalyse
 # --------------------------------------------------------------------------
 
-def analysieren(url):
-    """Führt alle Auswertungen aus. Läuft synchron (im Thread aufrufen)."""
+def analysieren(url, pruefen=True):
+    """
+    Führt alle Auswertungen aus. Läuft synchron (im Thread aufrufen).
+
+    Jede Auswertung läuft für sich: Ist die Datenbank beschädigt, fehlen nur
+    die betroffenen Teile, der Bericht entsteht trotzdem und nennt die Fehler.
+    """
     beginn = time.monotonic()
     v = Verbindung(url)
+    fehler = []
+
+    def schritt(name, funktion, *args, standard=None):
+        t0 = time.monotonic()
+        try:
+            return funktion(*args)
+        except Exception as e:
+            _LOGGER.error("Auswertung %s fehlgeschlagen: %s", name, e)
+            fehler.append(f"{name}: {_text(e)}")
+            return standard
+        finally:
+            _LOGGER.debug("%s: %.1f s", name, time.monotonic() - t0)
+
     try:
         jetzt = time.time()
         seit = jetzt - 86400
-        gesamt, dateien = _gesamtgroesse(v)
-        groessen = _tabellen_groessen(v)
+
+        zustand = (schritt("Integritätsprüfung", _zustand, v,
+                           standard={"geprueft": True, "intakt": False, "meldungen": []})
+                   if pruefen else {"geprueft": False, "intakt": None, "meldungen": []})
+        if zustand.get("intakt") is False:
+            _LOGGER.error("Datenbank ist beschädigt: %s", "; ".join(zustand["meldungen"][:5]))
+
+        gesamt, dateien = schritt("Gesamtgröße", _gesamtgroesse, v, standard=(0, {}))
+        groessen = schritt("Tabellengrößen", _tabellen_groessen, v, standard={})
 
         tabellen = []
-        for name in _tabellen_namen(v):
-            try:
-                anzahl = int(v.wert(f"SELECT COUNT(*) FROM {name}") or 0)
-            except Exception as e:
-                _LOGGER.debug("COUNT %s: %s", name, e)
-                anzahl = None
+        for name in schritt("Tabellenliste", _tabellen_namen, v, standard=[]):
+            anzahl = schritt(f"Zeilen {name}",
+                             lambda n=name: int(v.wert(f"SELECT COUNT(*) FROM {n}") or 0))
             tabellen.append({"name": name, "zeilen": anzahl, "bytes": groessen.get(name)})
         tabellen.sort(key=lambda t: (t["bytes"] or 0, t["zeilen"] or 0), reverse=True)
 
-        aeltester = v.wert("SELECT MIN(last_updated_ts) FROM states")
-        schema = None
-        try:
-            schema = v.wert("SELECT MAX(schema_version) FROM schema_changes")
-        except Exception:
-            pass
-
-        def schritt(name, funktion, *args):
-            t0 = time.monotonic()
-            try:
-                return funktion(*args)
-            except Exception as e:
-                _LOGGER.error("Auswertung %s fehlgeschlagen: %s", name, e)
-                return []
-            finally:
-                _LOGGER.debug("%s: %.1f s", name, time.monotonic() - t0)
+        aeltester = schritt("Ältester Zustand",
+                            v.wert, "SELECT MIN(last_updated_ts) FROM states")
+        schema = schritt("Schema-Version",
+                         v.wert, "SELECT MAX(schema_version) FROM schema_changes")
 
         ergebnis = {
             "zeitpunkt": jetzt,
@@ -308,18 +368,21 @@ def analysieren(url):
             "url": url_ohne_passwort(url),
             "pfad": v.pfad,
             "schema": schema,
+            "zustand": zustand,
             "gesamt_bytes": gesamt,
             "dateien": dateien,
             "groessen_bekannt": bool(groessen),
             "tabellen": tabellen,
             "aeltester_ts": aeltester,
-            "entitaeten": schritt("Entitäten", _entitaeten, v, groessen, seit),
-            "statistiken": schritt("Statistiken", _statistiken, v, groessen),
-            "ereignisse": schritt("Ereignisse", _ereignisse, v, groessen, seit),
+            "entitaeten": schritt("Entitäten", _entitaeten, v, groessen, seit, fehler,
+                                 standard=[]),
+            "statistiken": schritt("Statistiken", _statistiken, v, groessen, standard=[]),
+            "ereignisse": schritt("Ereignisse", _ereignisse, v, groessen, seit, standard=[]),
+            "fehler": fehler,
         }
         ergebnis["dauer_s"] = round(time.monotonic() - beginn, 1)
-        _LOGGER.info("Analyse fertig in %.1f s (%s, %.1f MB)", ergebnis["dauer_s"],
-                     v.typ, gesamt / 1e6)
+        _LOGGER.info("Analyse fertig in %.1f s (%s, %.1f MB, %d Fehler)", ergebnis["dauer_s"],
+                     v.typ, gesamt / 1e6, len(fehler))
         return ergebnis
     finally:
         v.schliessen()
