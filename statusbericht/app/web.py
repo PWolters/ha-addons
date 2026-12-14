@@ -16,6 +16,7 @@ from datetime import date
 from aiohttp import web
 
 import dienst as dienst_modul
+import smb as smb_modul
 
 _LOGGER = logging.getLogger("statusbericht.web")
 
@@ -67,6 +68,8 @@ def app_erstellen(d):
             "drucker": o.get("cups_drucker") if o.get("druckmodus") == "cups" else o.get("drucker_uri"),
             "mail": o.get("mail"),
             "empfaenger": o.get("mail_empfaenger") or [],
+            "smb": o.get("smb"),
+            "smb_ziel": smb_modul.ziel_text(o),
         })
 
     # Seitenvorschau als Bilder: Ein neues Fenster hätte keine Ingress-Anmeldung
@@ -128,6 +131,7 @@ def app_erstellen(d):
         ergebnis = await d.erstellen(von, bis,
                                      drucken_an=bool(daten.get("drucken")),
                                      mailen_an=bool(daten.get("mailen")),
+                                     smb_an=bool(daten.get("smb")),
                                      personen=personen or None,
                                      mit_zeiten=daten.get("mit_zeiten"))
         return web.json_response(ergebnis)
@@ -153,6 +157,23 @@ def app_erstellen(d):
         try:
             an = await d.mailen(datei)
             return web.json_response({"ok": True, "meldung": f"Verschickt an {an}"})
+        except Exception as e:
+            return web.json_response({"ok": False, "meldung": str(e)})
+
+    @routes.post("/api/ablegen")
+    async def ablegen(request):
+        datei = _datei_aus(await request.json())
+        try:
+            ziel = await d.ablegen(datei)
+            return web.json_response({"ok": True, "meldung": f"Abgelegt unter {ziel}"})
+        except Exception as e:
+            return web.json_response({"ok": False, "meldung": str(e)})
+
+    @routes.get("/api/smb")
+    async def smb_test(request):
+        try:
+            info = await d.smb_pruefen()
+            return web.json_response({"ok": True, **info})
         except Exception as e:
             return web.json_response({"ok": False, "meldung": str(e)})
 
@@ -204,6 +225,7 @@ def app_erstellen(d):
                 personen=personen,
                 personen_namen=[namen.get(p, p) for p in personen],
                 mit_zeiten=bool(daten.get("mit_zeiten", True)),
+                smb_an=bool(daten.get("smb")),
             )
         except Exception as e:
             return web.json_response({"ok": False, "meldung": str(e)})

@@ -41,6 +41,26 @@ configuration:
   absender:
     name: Absender
     description: E-Mail-Adresse des Absenders. Leer = SMTP-Benutzer, falls dieser eine E-Mail-Adresse ist.
+  smb:
+    name: Auf SMB ablegen
+    description: Bericht automatisch auf eine Windows-/NAS-Freigabe kopieren.
+  smb_server:
+    name: SMB-Server
+    description: Hostname oder IP, z. B. nas.local oder 192.168.1.20
+  smb_freigabe:
+    name: Freigabe
+    description: Name der Freigabe, z. B. daten
+  smb_ordner:
+    name: Ordner
+    description: Unterordner in der Freigabe, optional. Platzhalter {jahr} und {monat} möglich, z. B. Statusberichte/{jahr}/{monat}. Fehlende Ordner werden angelegt.
+  smb_benutzer:
+    name: SMB-Benutzer
+    description: Benutzername, bei Domänen als DOMÄNE\benutzer
+  smb_passwort:
+    name: SMB-Passwort
+  smb_port:
+    name: SMB-Port
+    description: Standard 445
   aufbewahrung_tage:
     name: Aufbewahrung (Tage)
     description: Ältere Berichte werden gelöscht. 0 = nie löschen.

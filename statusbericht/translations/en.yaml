@@ -35,6 +35,26 @@ configuration:
     name: SMTP password
   absender:
     name: Sender
+  smb:
+    name: Save to SMB share
+    description: Copy the report to a Windows/NAS share automatically.
+  smb_server:
+    name: SMB server
+    description: Hostname or IP, e.g. nas.local or 192.168.1.20
+  smb_freigabe:
+    name: Share
+    description: Share name, e.g. data
+  smb_ordner:
+    name: Folder
+    description: Optional sub folder in the share. Placeholders {jahr} (year) and {monat} (month) allowed, e.g. reports/{jahr}/{monat}. Missing folders are created.
+  smb_benutzer:
+    name: SMB user
+    description: User name, for domains DOMAIN\user
+  smb_passwort:
+    name: SMB password
+  smb_port:
+    name: SMB port
+    description: Default 445
   aufbewahrung_tage:
     name: Retention (days)
   log_level:

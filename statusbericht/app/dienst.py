@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 import bericht
 import drucken
 import mail
+import smb
 
 _LOGGER = logging.getLogger("statusbericht")
 
@@ -173,10 +174,10 @@ class Dienst:
     # --- Ablauf -----------------------------------------------------------
 
     async def erstellen(self, von: date, bis: date = None, drucken_an=None, mailen_an=None,
-                        personen=None, mit_zeiten=None):
+                        personen=None, mit_zeiten=None, smb_an=None):
         """
         Erstellt den Bericht für einen Tag (bis leer oder gleich von) oder
-        einen Zeitraum. drucken_an/mailen_an: None = laut Konfiguration.
+        einen Zeitraum. drucken_an/mailen_an/smb_an: None = laut Konfiguration.
         personen:   Liste von person-Entitäten, None/leer = Standardauswahl
         mit_zeiten: Tagesablauf mit genauen Uhrzeiten (None = beim Tagesbericht ja,
                     beim Zeitraum nein)
@@ -188,12 +189,15 @@ class Dienst:
             drucken_an = self.optionen.get("drucken", False)
         if mailen_an is None:
             mailen_an = self.optionen.get("mail", False)
+        if smb_an is None:
+            smb_an = self.optionen.get("smb", False)
 
         async with self._sperre:
             datei = dateiname(von, bis)
             ergebnis = {"von": von.isoformat(), "bis": bis.isoformat(),
                         "zeitraum": zeitraum_bezeichnung(von, bis), "datei": datei,
-                        "gedruckt": False, "gemailt": False, "fehler": []}
+                        "gedruckt": False, "gemailt": False, "abgelegt": False,
+                        "fehler": []}
             try:
                 self.zeitraum_pruefen(von, bis)
             except ValueError as e:
@@ -222,6 +226,14 @@ class Dienst:
                 except Exception as e:
                     _LOGGER.error("Mailversand fehlgeschlagen: %s", e)
                     ergebnis["fehler"].append(f"E-Mail: {e}")
+
+            if smb_an:
+                try:
+                    ergebnis["smb_ziel"] = await self.ablegen(datei)
+                    ergebnis["abgelegt"] = True
+                except Exception as e:
+                    _LOGGER.error("SMB-Ablage fehlgeschlagen: %s", e)
+                    ergebnis["fehler"].append(f"SMB: {e}")
 
             return await self._abschluss(ergebnis)
 
@@ -300,6 +312,17 @@ class Dienst:
                     f"{bericht.zeitraum_text(von, bis)}.\n\n– Home Assistant")
         return await mail.senden(self.optionen, betreff, text, pfad)
 
+    async def ablegen(self, datei):
+        """Kopiert den Bericht auf die SMB-Freigabe, gibt den Zielpfad zurück."""
+        pfad = self.pfad(datei)
+        if not os.path.exists(pfad):
+            raise FileNotFoundError(f"Bericht {datei} nicht vorhanden")
+        von, _ = zeitraum_aus_dateiname(datei)
+        return await smb.hochladen(self.optionen, pfad, von)
+
+    async def smb_pruefen(self):
+        return await smb.pruefen(self.optionen)
+
     async def drucker_pruefen(self):
         return await drucken.drucker_info(self.session, self.optionen)
 
@@ -349,7 +372,7 @@ RHYTHMEN = {"taeglich": "täglich", "woechentlich": "wöchentlich", "monatlich":
 
 def automation_bauen(slug, automation_id, name, zeitraum, rhythmus, uhrzeit,
                      wochentag=0, monatstag=1, drucken_an=True, mailen_an=False,
-                     personen=None, personen_namen=None, mit_zeiten=True):
+                     personen=None, personen_namen=None, mit_zeiten=True, smb_an=False):
     """Baut die Konfiguration einer HA-Automation, die den Bericht erstellt."""
     if zeitraum not in RELATIVE_ZEITRAEUME:
         raise ValueError(f"Unbekannter Zeitraum: {zeitraum}")
@@ -357,8 +380,8 @@ def automation_bauen(slug, automation_id, name, zeitraum, rhythmus, uhrzeit,
         raise ValueError(f"Unbekannter Rhythmus: {rhythmus}")
     if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", uhrzeit or ""):
         raise ValueError("Uhrzeit bitte als HH:MM")
-    if not (drucken_an or mailen_an):
-        raise ValueError("Bitte „drucken“ und/oder „mailen“ auswählen")
+    if not (drucken_an or mailen_an or smb_an):
+        raise ValueError("Bitte „drucken“, „mailen“ und/oder „auf SMB ablegen“ auswählen")
 
     bedingungen = []
     if rhythmus == "woechentlich":
@@ -377,16 +400,19 @@ def automation_bauen(slug, automation_id, name, zeitraum, rhythmus, uhrzeit,
     else:
         wann = "täglich"
 
-    aktionen = [w for w, an in (("drucken", drucken_an), ("mailen", mailen_an)) if an]
+    aktionen = [w for w, an in (("drucken", drucken_an), ("mailen", mailen_an),
+                                ("auf SMB ablegen", smb_an)) if an]
     wer = ", ".join(personen_namen or personen or []) or "alle Personen der Standardauswahl"
     beschreibung = (f"Erstellt vom Add-on Statusbericht: {wann} um {uhrzeit} Uhr – "
                     f"{RELATIVE_ZEITRAEUME[zeitraum]} für {wer}"
-                    f"{', mit genauen Uhrzeiten' if mit_zeiten else ''}, {' und '.join(aktionen)}.")
+                    f"{', mit genauen Uhrzeiten' if mit_zeiten else ''}, "
+                    f"{', '.join(aktionen[:-1]) + ' und ' if len(aktionen) > 1 else ''}{aktionen[-1]}.")
     eingabe = {
         "aktion": "erstellen",
         "zeitraum": zeitraum,
         "drucken": bool(drucken_an),
         "mailen": bool(mailen_an),
+        "smb": bool(smb_an),
         "mit_zeiten": bool(mit_zeiten),
     }
     if personen:

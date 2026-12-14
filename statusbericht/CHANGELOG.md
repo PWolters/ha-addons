@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.0
+- Neu: Bericht auf einer SMB-Freigabe ablegen (Windows, NAS, Samba; SMB 2/3) – neben Drucken und Mailen, beim Erstellen, in der Automation, automatisch täglich und im Archiv (Knopf „SMB“)
+- Zielordner mit Platzhaltern `{jahr}` und `{monat}`; fehlende Ordner werden angelegt
+- „SMB prüfen“ testet Anmeldung und Freigabe, verständliche Fehlermeldungen (falsches Passwort, Freigabe nicht gefunden, Server nicht erreichbar …)
+- `hassio.addon_stdin`: `smb: true` bei „erstellen“, neue Aktion `ablegen`
+
 ## 1.5.0
 - Neu: Personen direkt beim Erstellen auswählen („Wer?“) – im Bericht und in der Automation; die bisherige Auswahl heißt jetzt „Standardauswahl“ (gilt für den täglichen Bericht)
 - Neu: Abschnitt „Tagesablauf“ mit genauen Uhrzeiten von–bis und Dauer je Station; beim Zeitraum-Bericht je Tag, über „genaue Uhrzeiten“ zuschaltbar

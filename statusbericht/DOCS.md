@@ -50,6 +50,11 @@ recorder:
 | `mail_empfaenger` | Liste der Empfänger |
 | `smtp_*` | Zugangsdaten des Mailservers |
 | `absender` | Absenderadresse – Pflicht, wenn der SMTP-Benutzer keine E-Mail-Adresse ist |
+| `smb` | Bericht automatisch auf eine SMB-Freigabe kopieren |
+| `smb_server` / `smb_freigabe` | z. B. `nas.local` / `daten` |
+| `smb_ordner` | Unterordner, optional, mit `{jahr}` und `{monat}`, z. B. `Statusberichte/{jahr}/{monat}` |
+| `smb_benutzer` / `smb_passwort` | Zugangsdaten, bei Domänen `DOMÄNE\benutzer` |
+| `smb_port` | Standard `445` |
 | `aufbewahrung_tage` | Ältere Berichte löschen, `0` = nie |
 
 ### Personen
@@ -66,6 +71,16 @@ automatisch dazu.
 Im Modus `ipp` wird das PDF direkt an den Drucker geschickt. Mit
 **Drucker prüfen** in der Weboberfläche siehst du, ob der Drucker PDF annimmt.
 Falls nicht, einen CUPS-Server verwenden (Modus `cups`).
+
+### SMB-Freigabe
+
+Neben Drucken und Mailen kann der Bericht auf eine Windows-Freigabe, ein NAS
+oder einen Samba-Server kopiert werden (SMB 2/3). Fehlende Unterordner legt das
+Add-on an; ein Bericht mit gleichem Namen wird überschrieben. Mit
+**SMB prüfen** in der Weboberfläche testest du Anmeldung und Freigabe.
+
+In der Weboberfläche gibt es dafür „auf SMB ablegen“ beim Erstellen und in der
+Automation sowie den Knopf **SMB** im Archiv.
 
 ## Ablage
 
@@ -108,7 +123,7 @@ action: hassio.addon_stdin
 data:
   addon: local_statusbericht
   input:
-    aktion: erstellen        # erstellen | drucken | mailen
+    aktion: erstellen        # erstellen | drucken | mailen | ablegen
     datum: "2026-11-26"      # optional, Standard = gestern
     # oder ein relativer Zeitraum (siehe oben):
     # zeitraum: vormonat
@@ -121,13 +136,17 @@ data:
       - person.peter
       - person.sohn
     mit_zeiten: true         # optional: Tagesablauf mit genauen Uhrzeiten
+    smb: true                # optional, nur bei "erstellen": auf SMB ablegen
 ```
+
+Mit `aktion: ablegen` wird ein bereits erstellter Bericht auf die
+SMB-Freigabe kopiert.
 
 ## Events
 
 Nach jedem Lauf löst das Add-on in Home Assistant ein Event aus:
 
-- `statusbericht_fertig` – mit `von`, `bis`, `zeitraum`, `datei`, `gedruckt`, `gemailt`
+- `statusbericht_fertig` – mit `von`, `bis`, `zeitraum`, `datei`, `gedruckt`, `gemailt`, `abgelegt` (und `smb_ziel`)
 - `statusbericht_fehler` – zusätzlich mit `fehler` (Liste)
 
 Beispiel für eine Benachrichtigung bei Fehlern:

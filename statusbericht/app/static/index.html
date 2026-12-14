@@ -95,6 +95,7 @@
     <div class="zeile">
       <label><input type="checkbox" id="mitDruck"> drucken</label>
       <label><input type="checkbox" id="mitMail"> mailen</label>
+      <label><input type="checkbox" id="mitSmb"> auf SMB ablegen</label>
       <button class="primaer" id="erstellen">Erstellen</button>
     </div>
     <div class="meldung" id="meldung"></div>
@@ -140,6 +141,7 @@
     <div class="zeile" style="margin-top:10px">
       <label><input type="checkbox" id="aDrucken" checked> drucken</label>
       <label><input type="checkbox" id="aMailen"> mailen</label>
+      <label><input type="checkbox" id="aSmb"> auf SMB ablegen</label>
       <button class="primaer" id="aErstellen">Automation erstellen</button>
     </div>
     <div class="meldung" id="aMeldung"></div>
@@ -160,6 +162,7 @@
     <div class="info" id="einstellungen">…</div>
     <div class="zeile" style="margin-top:10px">
       <button id="pruefen">Drucker prüfen</button>
+      <button id="smbPruefen">SMB prüfen</button>
     </div>
     <div class="meldung info" id="druckerInfo"></div>
   </section>
@@ -215,6 +218,7 @@ async function laden() {
     $("von").value = $("bis").value = s.gestern;
     $("mitDruck").checked = !!s.drucken;
     $("mitMail").checked = !!s.mail;
+    $("mitSmb").checked = !!s.smb;
   }
 
   const lauf = s.letzter_lauf
@@ -225,6 +229,7 @@ async function laden() {
     `Mindestaufenthalt: <b>${s.mindestdauer ? esc(s.mindestdauer) + " Min." : "aus"}</b><br>` +
     `Drucken: <b>${s.drucken ? "ja" : "nein"}</b> (${esc(s.druckmodus)}: ${esc(s.drucker || "–")})<br>` +
     `E-Mail: <b>${s.mail ? "ja" : "nein"}</b>${s.empfaenger.length ? " an " + esc(s.empfaenger.join(", ")) : ""}<br>` +
+    `SMB: <b>${s.smb ? "ja" : "nein"}</b>${s.smb_ziel ? " nach " + esc(s.smb_ziel) : " (nicht eingerichtet)"}<br>` +
     `Letzter Lauf: ${lauf}`;
 
   const t = $("archiv");
@@ -239,6 +244,7 @@ async function laden() {
         <button data-a="ansehen" data-f="${esc(b.datei)}" data-t="${esc(b.bezeichnung)}">Ansehen</button>
         <button data-a="drucken" data-f="${esc(b.datei)}" data-t="${esc(b.bezeichnung)}">Drucken</button>
         <button data-a="mailen" data-f="${esc(b.datei)}" data-t="${esc(b.bezeichnung)}">Mailen</button>
+        <button data-a="ablegen" data-f="${esc(b.datei)}" data-t="${esc(b.bezeichnung)}">SMB</button>
       </td>
     </tr>`).join("");
 }
@@ -358,6 +364,7 @@ $("aErstellen").onclick = async () => {
       uhrzeit: $("aUhrzeit").value,
       drucken: $("aDrucken").checked,
       mailen: $("aMailen").checked,
+      smb: $("aSmb").checked,
     });
     if (!e.ok) {
       meldung($("aMeldung"), e.meldung, false);
@@ -382,7 +389,7 @@ $("erstellen").onclick = async () => {
     if (!personen.length) throw new Error("Bitte mindestens eine Person auswählen.");
     const e = await api("api/erstellen", {
       von: $("von").value, bis: $("bis").value || $("von").value,
-      drucken: $("mitDruck").checked, mailen: $("mitMail").checked,
+      drucken: $("mitDruck").checked, mailen: $("mitMail").checked, smb: $("mitSmb").checked,
       personen, mit_zeiten: $("mitZeiten").checked
     });
     if (e.fehler.length) {
@@ -391,6 +398,7 @@ $("erstellen").onclick = async () => {
       const teile = ["Bericht erstellt"];
       if (e.gedruckt) teile.push("gedruckt");
       if (e.gemailt) teile.push("per Mail verschickt");
+      if (e.abgelegt) teile.push("auf SMB abgelegt");
       meldung($("meldung"), teile.join(", ") + ".", true);
     }
   } catch (err) {
@@ -414,6 +422,19 @@ $("pruefen").onclick = async () => {
       `<br><span class="${i.pdf_moeglich ? "ok" : "fehler"}">` +
       (i.pdf_moeglich ? "PDF-Direktdruck möglich" :
         "Drucker nimmt kein PDF an – bitte Druckmodus „cups“ verwenden") + `</span>`;
+  } catch (err) {
+    meldung(el, "Fehler: " + err.message, false);
+  }
+};
+
+$("smbPruefen").onclick = async () => {
+  const el = $("druckerInfo");
+  meldung(el, "Verbinde mit der SMB-Freigabe …");
+  try {
+    const i = await api("api/smb");
+    if (!i.ok) { meldung(el, "SMB: " + i.meldung, false); return; }
+    const anzahl = i.eintraege === 1 ? "1 Eintrag" : `${i.eintraege} Einträge`;
+    meldung(el, `SMB-Verbindung in Ordnung: ${i.ziel} (${anzahl} in der Freigabe)`, true);
   } catch (err) {
     meldung(el, "Fehler: " + err.message, false);
   }

@@ -1,5 +1,5 @@
 name: Statusbericht
-version: "1.5.0"
+version: "1.6.0"
 slug: statusbericht
 description: Tägliche Statusseite des Vortags als PDF – Druck und E-Mail · Daily PDF summary of where everyone spent yesterday – printed and e-mailed
 url: https://github.com/PWolters/ha-addons/tree/main/statusbericht
@@ -35,6 +35,13 @@ options:
   smtp_benutzer: ""
   smtp_passwort: ""
   absender: ""
+  smb: false
+  smb_server: ""
+  smb_freigabe: ""
+  smb_ordner: ""
+  smb_benutzer: ""
+  smb_passwort: ""
+  smb_port: 445
   aufbewahrung_tage: 365
   log_level: info
 schema:
@@ -57,5 +64,12 @@ schema:
   smtp_benutzer: str?
   smtp_passwort: password?
   absender: str?
+  smb: bool
+  smb_server: str?
+  smb_freigabe: str?
+  smb_ordner: str?
+  smb_benutzer: str?
+  smb_passwort: password?
+  smb_port: port
   aufbewahrung_tage: int(0,3650)
   log_level: list(debug|info|warning|error)
