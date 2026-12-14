@@ -325,6 +325,25 @@ def pdf_erzeugen(pfad, a, tz, namen, verlauf, vorher, top=25):
     story.append(_tabelle(["Entität", "Zeilen", "neu 24 h", "Größe*", "Anteil", ""], zeilen,
                           [72 * mm, 22 * mm, 20 * mm, 20 * mm, 16 * mm, 28 * mm]))
 
+    # Verwaiste Entitäten
+    verwaist = a.get("verwaist") or []
+    if verwaist:
+        summe_b = sum(e["bytes"] or 0 for e in verwaist)
+        summe_z = sum(e["zeilen"] for e in verwaist)
+        story.append(Paragraph(f"Verwaiste Entitäten – {zahl(len(verwaist))} in HA nicht mehr "
+                               "vorhanden", S_H2))
+        story.append(Paragraph(
+            f"Zusammen {zahl(summe_z)} Zeilen, geschätzt {groesse(summe_b)}. Der Verlauf "
+            "gelöschter oder umbenannter Entitäten bleibt bis zur nächsten Bereinigung "
+            "(purge_keep_days) liegen. Die fertige Aktion <font face='Courier'>"
+            "recorder.purge_entities</font> zum sofortigen Löschen steht in der Oberfläche "
+            "des Add-ons.", S_TEXT))
+        story.append(Spacer(1, 2 * mm))
+        zeilen = [[Paragraph(_esc(e["entity_id"]), S_ZELLE), Paragraph(zahl(e["zeilen"]), S_ZAHL),
+                   Paragraph(groesse(e["bytes"]), S_ZAHL)] for e in verwaist[:15]]
+        story.append(_tabelle(["Entität", "Zeilen", "Größe*"], zeilen,
+                              [118 * mm, 30 * mm, 30 * mm]))
+
     # Vielschreiber
     viel = [e for e in sorted(a["entitaeten"], key=lambda e: e["zeilen_24h"], reverse=True)
             if e["zeilen_24h"] > 1440][:15]

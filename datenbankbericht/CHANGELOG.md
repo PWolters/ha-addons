@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0
+- Neu: Abschnitt „Verwaiste Entitäten“ – Verlauf von Entitäten, die es in HA nicht mehr gibt (gelöscht oder umbenannt), mit Zeilen und geschätzter Größe
+- Neu: Die Oberfläche zeigt dafür die fertige Aktion `recorder.purge_entities` zum Kopieren (das Add-on löscht selbst nichts)
+- Behoben: Diagramm und „seit … h“ mischten nach einem Datenbankwechsel (z. B. alte SQLite-Datei → MariaDB) beide Datenbanken; der Verlauf gilt jetzt je Datenbank, Läufe gegen eine beschädigte Datenbank zählen nicht mit
+
 ## 1.2.0
 - Datenbank-Erkennung deutlich gründlicher: `db_url` wird jetzt auch gefunden bei `recorder: !include …`, in beliebigen YAML-Dateien des Konfigurationsordners und als Datenbank-URL in der `secrets.yaml`
 - Hinweis im Bericht, wenn die SQLite-Datei seit über einem Tag nicht mehr beschrieben wird (typisch nach dem Umstieg auf MariaDB: die alte `home-assistant_v2.db` bleibt liegen)

@@ -36,6 +36,7 @@ class Dienst:
         self.tz = ZoneInfo("Europe/Berlin")
         self.letzter_lauf = None
         self.datenbank = None
+        self.verwaist = []
         self._sperre = asyncio.Lock()
         os.makedirs(ORDNER, exist_ok=True)
 
@@ -104,14 +105,25 @@ class Dienst:
                                         self.optionen.get("integritaetspruefung", True))
             namen = await self.anzeigenamen()
 
-            verlauf = self.verlauf_laden()
-            vorher = verlauf[-1] if verlauf else None
-            verlauf.append({"zeitpunkt": a["zeitpunkt"], "gesamt_bytes": a["gesamt_bytes"],
-                            "tabellen": {t["name"]: t["bytes"] for t in a["tabellen"]}})
-            self.verlauf_speichern(verlauf)
+            # Entitäten, die es in HA nicht mehr gibt (nur wenn die Namensliste kam)
+            a["verwaist"] = [e for e in a["entitaeten"] if e["entity_id"] not in namen] \
+                if namen else []
+            self.verwaist = [e["entity_id"] for e in a["verwaist"]]
+
+            # Verlauf nur derselben Datenbank (kein Mischen nach einem Wechsel)
+            alle = [p for p in self.verlauf_laden() if not a["fehler"] or p.get("url")]
+            gleiche = [p for p in alle if p.get("url") == a["url"]]
+            vorher = gleiche[-1] if gleiche else None
+            if a["gesamt_bytes"] and (a.get("zustand") or {}).get("intakt") is not False:
+                eintrag = {"zeitpunkt": a["zeitpunkt"], "url": a["url"],
+                           "gesamt_bytes": a["gesamt_bytes"],
+                           "tabellen": {t["name"]: t["bytes"] for t in a["tabellen"]}}
+                alle.append(eintrag)
+                gleiche.append(eintrag)
+                self.verlauf_speichern([p for p in alle if p.get("url")])
             tage = int(self.optionen.get("verlauf_tage") or 30)
             grenze = a["zeitpunkt"] - tage * 86400
-            anzeige = [p for p in verlauf if p["zeitpunkt"] >= grenze]
+            anzeige = [p for p in gleiche if p["zeitpunkt"] >= grenze]
 
             tag = datetime.fromtimestamp(a["zeitpunkt"], self.tz).date()
             pfad = os.path.join(ORDNER, dateiname(tag))
@@ -134,6 +146,7 @@ class Dienst:
                 "zustand": bericht.zustand_text(a),
                 "intakt": (a.get("zustand") or {}).get("intakt"),
                 "fehler": a.get("fehler") or [],
+                "verwaist": len(self.verwaist),
             }
             await self.event("datenbankbericht_erstellt", {
                 "datei": pfad, "gesamt_bytes": a["gesamt_bytes"],
@@ -176,6 +189,17 @@ class Dienst:
                 text += "\n\nGefundene Fehler:\n" + "\n".join(f"  {m}" for m in meldungen)
             text += "\n\nDetails im PDF-Anhang."
         return await mail.senden(self.optionen, betreff, text, pfad)
+
+    def bereinigungs_yaml(self):
+        """Fertige Aktion für Entwicklerwerkzeuge → Aktionen (wird nicht automatisch ausgeführt)."""
+        if not self.verwaist:
+            return ""
+        zeilen = "\n".join(f"    - {e}" for e in sorted(self.verwaist))
+        return ("action: recorder.purge_entities\n"
+                "data:\n"
+                "  keep_days: 0\n"
+                "  entity_globs:\n"
+                f"{zeilen}\n")
 
     def berichte(self):
         liste = []

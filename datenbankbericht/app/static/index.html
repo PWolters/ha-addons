@@ -27,6 +27,9 @@
   table { width:100%; border-collapse:collapse; font-size:14px; }
   td { padding:8px 4px; border-bottom:1px solid var(--linie); word-break:break-all; }
   td:last-child:not(:first-child) { text-align:right; white-space:nowrap; }
+  textarea { width:100%; box-sizing:border-box; font:12px ui-monospace,Menlo,monospace;
+             background:var(--bg); color:var(--text); border:1px solid var(--linie);
+             border-radius:8px; padding:8px; margin-bottom:8px; }
   .alarm { border-left:4px solid var(--fehler); }
   .alarm strong { color:var(--fehler); }
   .alarm pre { white-space:pre-wrap; font-size:12px; margin:8px 0 0; }
@@ -50,6 +53,16 @@
     <button id="los">Jetzt erstellen</button>
     <label><input type="checkbox" id="mailen"> per E-Mail senden</label>
     <div id="meldung" class="leise"></div>
+  </div>
+
+  <div class="karte" id="verwaist_karte" hidden>
+    <strong id="verwaist_titel"></strong>
+    <p class="leise">Verlauf von Entitäten, die es in Home Assistant nicht mehr gibt.
+      Zum Löschen diese Aktion kopieren und unter Entwicklerwerkzeuge → Aktionen
+      (YAML-Modus) ausführen. Das Add-on selbst löscht nichts. Bei Millionen
+      Zeilen dauert das eine Weile.</p>
+    <textarea id="verwaist_yaml" readonly rows="10"></textarea>
+    <button class="zweit" id="kopieren">Kopieren</button>
   </div>
 
   <div class="karte">
@@ -83,6 +96,7 @@ async function laden() {
   $("info").textContent = info;
   $("db").textContent = s.datenbank ? "Datenbank: " + s.datenbank : "";
   zeigeAlarm(l);
+  verwaist();
   $("los").disabled = s.laeuft;
   const t = $("liste");
   t.replaceChildren();
@@ -113,6 +127,18 @@ function zeigeAlarm(l) {
     : "Nicht alle Auswertungen waren möglich";
   $("alarm_text").textContent = fehler.join("\n");
 }
+
+async function verwaist() {
+  const v = await (await fetch("api/verwaist")).json();
+  $("verwaist_karte").hidden = !v.anzahl;
+  $("verwaist_titel").textContent = `Verwaiste Entitäten: ${v.anzahl}`;
+  $("verwaist_yaml").value = v.yaml;
+}
+
+$("kopieren").onclick = async () => {
+  try { await navigator.clipboard.writeText($("verwaist_yaml").value); $("kopieren").textContent = "Kopiert"; }
+  catch { $("verwaist_yaml").select(); document.execCommand("copy"); $("kopieren").textContent = "Kopiert"; }
+};
 
 async function diagnose() {
   try {

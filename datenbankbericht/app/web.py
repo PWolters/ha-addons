@@ -73,6 +73,10 @@ def app_erstellen(d):
         dg["datenbank"] = d.datenbank
         return web.json_response(dg)
 
+    @routes.get("/api/verwaist")
+    async def verwaist(request):
+        return web.json_response({"anzahl": len(d.verwaist), "yaml": d.bereinigungs_yaml()})
+
     @routes.post("/api/erstellen")
     async def erstellen(request):
         daten = await request.json() if request.can_read_body else {}

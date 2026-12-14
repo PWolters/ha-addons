@@ -15,6 +15,9 @@ Datenbank?
 - **Tabellen** – Zeilen, Größe inkl. Indizes und Anteil
 - **Entitäten** – die größten mit Zeilen, neuen Zeilen in 24 h, geschätzter
   Größe und Anteil; Anzeigenamen kommen aus Home Assistant
+- **Verwaiste Entitäten** – Verlauf von Entitäten, die es in HA nicht mehr
+  gibt; die Oberfläche zeigt die fertige Aktion `recorder.purge_entities` zum
+  Löschen (ausführen unter Entwicklerwerkzeuge → Aktionen)
 - **Vielschreiber** – Entitäten mit mehr als einer Änderung pro Minute:
   Kandidaten für `recorder: exclude` oder ein selteneres Abfrageintervall
 - **Statistiken** – Stunden- und 5-Minuten-Werte je Statistik
