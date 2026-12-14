@@ -55,6 +55,7 @@ def app_erstellen(d):
             "berichte": d.berichte(),
             "letzter_lauf": d.letzter_lauf,
             "laeuft": d._sperre.locked(),
+            "datenbank": d.datenbank,
             "uhrzeit": o.get("uhrzeit"),
             "mail": o.get("mail"),
             "empfaenger": o.get("mail_empfaenger") or [],

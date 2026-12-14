@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1
+- Datenbank-Erkennung findet `recorder: db_url` jetzt auch in Packages (`packages/**/*.yaml`), nicht nur in der `configuration.yaml`
+- Oberfläche zeigt an, welche Datenbank ausgewertet wird und woher die Angabe stammt
+
 ## 1.1.0
 - Neu: Integritätsprüfung (PRAGMA quick_check) bei SQLite – eine beschädigte Datenbank wird oben im PDF rot gemeldet, im Betreff der Mail markiert und in der Oberfläche angezeigt; Event `datenbankbericht_erstellt` enthält `intakt` und `zustand`
 - Der Bericht entsteht jetzt auch bei beschädigter Datenbank: Jede Auswertung läuft für sich, fehlgeschlagene Teile werden im Bericht aufgeführt (vorher brach alles mit „database disk image is malformed“ ab)

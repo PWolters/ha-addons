@@ -37,35 +37,48 @@ def _secret(name):
     return None
 
 
+def _yaml_dateien():
+    """configuration.yaml und alle YAML-Dateien in packages/ (Package-Konfiguration)."""
+    dateien = [os.path.join(CONFIG_ORDNER, "configuration.yaml")]
+    for wurzel, _, namen in os.walk(os.path.join(CONFIG_ORDNER, "packages")):
+        dateien += [os.path.join(wurzel, n) for n in sorted(namen)
+                    if n.endswith((".yaml", ".yml"))]
+    return dateien
+
+
 def db_url_aus_konfiguration():
     """
-    Sucht `db_url:` im recorder-Abschnitt der configuration.yaml
-    (auch mit !secret). Liefert None, wenn nichts gefunden wird.
+    Sucht `db_url:` in einem recorder-Abschnitt der configuration.yaml oder
+    eines Packages (auch mit !secret). Liefert (url, datei) oder (None, None).
     """
-    try:
-        with open(os.path.join(CONFIG_ORDNER, "configuration.yaml"), encoding="utf-8") as f:
-            text = f.read()
-    except OSError:
-        return None
-    m = re.search(r"^recorder:\s*\n((?:[ \t]+.*\n|\s*\n)*)", text, re.MULTILINE)
-    if not m:
-        return None
-    zeile = re.search(r"^\s+db_url\s*:\s*(.+?)\s*$", m.group(1), re.MULTILINE)
-    if not zeile:
-        return None
-    wert = zeile.group(1).strip()
-    if wert.startswith("!secret"):
-        return _secret(wert.split(None, 1)[1].strip())
-    return wert.strip("'\"")
+    for datei in _yaml_dateien():
+        try:
+            with open(datei, encoding="utf-8") as f:
+                text = f.read()
+        except OSError:
+            continue
+        for m in re.finditer(r"^([ \t]*)recorder:[ \t]*\n((?:\1[ \t]+.*\n|[ \t]*\n)*)",
+                             text, re.MULTILINE):
+            zeile = re.search(r"^\s+db_url\s*:\s*(.+?)\s*$", m.group(2), re.MULTILINE)
+            if not zeile:
+                continue
+            wert = zeile.group(1).split(" #")[0].strip()
+            if wert.startswith("!secret"):
+                wert = _secret(wert.split(None, 1)[1].strip())
+            else:
+                wert = wert.strip("'\"")
+            if wert:
+                return wert, os.path.relpath(datei, CONFIG_ORDNER)
+    return None, None
 
 
 def db_url_ermitteln(option):
     """Option > configuration.yaml > Standard-SQLite."""
     if option and option.strip():
         return option.strip(), "Option"
-    url = db_url_aus_konfiguration()
+    url, datei = db_url_aus_konfiguration()
     if url:
-        return url, "configuration.yaml"
+        return url, datei
     return f"sqlite:///{STANDARD_SQLITE}", "Standard"
 
 

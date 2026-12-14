@@ -39,6 +39,7 @@
 <main>
   <h1>Datenbankbericht</h1>
   <div class="leise" id="info">…</div>
+  <div class="leise" id="db"></div>
 
   <div class="karte alarm" id="alarm" hidden>
     <strong id="alarm_titel"></strong>
@@ -74,6 +75,7 @@ async function laden() {
   const l = s.letzter_lauf;
   if (l) info += ` · zuletzt ${l.zeit} (${l.groesse}, ${l.zustand})`;
   $("info").textContent = info;
+  $("db").textContent = s.datenbank ? "Datenbank: " + s.datenbank : "";
   zeigeAlarm(l);
   $("los").disabled = s.laeuft;
   const t = $("liste");

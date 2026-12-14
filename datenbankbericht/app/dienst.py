@@ -35,6 +35,7 @@ class Dienst:
         self.session = session
         self.tz = ZoneInfo("Europe/Berlin")
         self.letzter_lauf = None
+        self.datenbank = None
         self._sperre = asyncio.Lock()
         os.makedirs(ORDNER, exist_ok=True)
 
@@ -55,7 +56,8 @@ class Dienst:
         except Exception as e:
             _LOGGER.warning("Zeitzone nicht abrufbar (%s) – nutze Europe/Berlin", e)
         url, quelle = analyse.db_url_ermitteln(self.optionen.get("db_url"))
-        _LOGGER.info("Datenbank (%s): %s", quelle, analyse.url_ohne_passwort(url))
+        self.datenbank = f"{analyse.url_ohne_passwort(url)} (aus: {quelle})"
+        _LOGGER.info("Datenbank: %s", self.datenbank)
         _LOGGER.info("Zeitzone: %s, Berichtsordner: %s", self.tz, ORDNER)
 
     async def anzeigenamen(self):

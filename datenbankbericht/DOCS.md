@@ -29,7 +29,7 @@ Die Tabellengrößen selbst sind exakt.
 | Fall | Was tun |
 |---|---|
 | Standard (SQLite) | nichts – `home-assistant_v2.db` im Konfigurationsordner wird automatisch gefunden |
-| `recorder: db_url:` in der `configuration.yaml` | nichts – die URL wird gelesen, auch mit `!secret` |
+| `recorder: db_url:` in der `configuration.yaml` oder einem Package | nichts – die URL wird gelesen, auch mit `!secret` |
 | Sonst | `db_url` in den Optionen setzen, z. B. `mysql://benutzer:passwort@core-mariadb/homeassistant` |
 
 Unterstützt werden SQLite und MariaDB/MySQL. Die Datenbank wird nur gelesen
