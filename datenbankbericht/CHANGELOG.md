@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.1.2
+- Neu: Oberfläche listet alle Datenbankdateien im Konfigurationsordner (`*.db*`, `*corrupt*`) mit Größe, Änderungszeit und Dateikopf sowie die SQLite-Version – hilft, alte oder von HA umbenannte Dateien zu erkennen
+
 ## 1.1.1
 - Datenbank-Erkennung findet `recorder: db_url` jetzt auch in Packages (`packages/**/*.yaml`), nicht nur in der `configuration.yaml`
 - Oberfläche zeigt an, welche Datenbank ausgewertet wird und woher die Angabe stammt

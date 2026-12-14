@@ -82,6 +82,36 @@ def db_url_ermitteln(option):
     return f"sqlite:///{STANDARD_SQLITE}", "Standard"
 
 
+def diagnose():
+    """
+    Datenbankdateien im Konfigurationsordner (*.db*, *corrupt*) mit Größe,
+    Änderungszeit und Dateikopf – zum Aufspüren alter oder umbenannter Dateien.
+    """
+    eintraege = []
+    try:
+        namen = sorted(os.listdir(CONFIG_ORDNER))
+    except OSError as e:
+        return {"fehler": str(e), "dateien": [], "sqlite": sqlite3.sqlite_version}
+    for name in namen:
+        if not (".db" in name or "corrupt" in name):
+            continue
+        pfad = os.path.join(CONFIG_ORDNER, name)
+        if not os.path.isfile(pfad):
+            continue
+        st = os.stat(pfad)
+        kopf = ""
+        try:
+            with open(pfad, "rb") as f:
+                roh = f.read(16)
+            kopf = "SQLite" if roh.startswith(b"SQLite format 3") else (
+                "leer" if not roh else ("Nullen" if not roh.strip(b"\0") else roh[:8].hex()))
+        except OSError as e:
+            kopf = str(e)
+        eintraege.append({"name": name, "bytes": st.st_size, "geaendert": st.st_mtime,
+                          "kopf": kopf})
+    return {"dateien": eintraege, "sqlite": sqlite3.sqlite_version}
+
+
 def url_ohne_passwort(url):
     return re.sub(r"(://[^:/@]+):[^@]*@", r"\1:***@", url)
 

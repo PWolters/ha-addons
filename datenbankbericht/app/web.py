@@ -6,9 +6,12 @@ import ipaddress
 import logging
 import os
 import re
+from datetime import datetime
 
 from aiohttp import web
 
+import analyse
+import bericht
 import dienst as dienst_modul
 
 _LOGGER = logging.getLogger("datenbankbericht.web")
@@ -60,6 +63,15 @@ def app_erstellen(d):
             "mail": o.get("mail"),
             "empfaenger": o.get("mail_empfaenger") or [],
         })
+
+    @routes.get("/api/diagnose")
+    async def diagnose(request):
+        dg = analyse.diagnose()
+        for e in dg["dateien"]:
+            e["groesse"] = bericht.groesse(e["bytes"])
+            e["geaendert"] = datetime.fromtimestamp(e["geaendert"], d.tz).strftime("%d.%m.%Y %H:%M:%S")
+        dg["datenbank"] = d.datenbank
+        return web.json_response(dg)
 
     @routes.post("/api/erstellen")
     async def erstellen(request):
