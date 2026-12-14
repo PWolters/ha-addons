@@ -37,38 +37,70 @@ def _secret(name):
     return None
 
 
+AUSGESCHLOSSEN = {".storage", "custom_components", "www", "node_modules", "deps",
+                  "tts", "backups", ".cloud", "blueprints", "esphome", ".git"}
+DB_SCHEMATA = ("mysql://", "mysql+pymysql://", "mariadb://", "postgresql://", "sqlite://")
+
+
 def _yaml_dateien():
-    """configuration.yaml und alle YAML-Dateien in packages/ (Package-Konfiguration)."""
-    dateien = [os.path.join(CONFIG_ORDNER, "configuration.yaml")]
-    for wurzel, _, namen in os.walk(os.path.join(CONFIG_ORDNER, "packages")):
-        dateien += [os.path.join(wurzel, n) for n in sorted(namen)
-                    if n.endswith((".yaml", ".yml"))]
+    """configuration.yaml zuerst, dann alle übrigen YAML-Dateien (Packages, !include …)."""
+    erste = os.path.join(CONFIG_ORDNER, "configuration.yaml")
+    dateien = [erste]
+    for wurzel, ordner, namen in os.walk(CONFIG_ORDNER):
+        ordner[:] = sorted(o for o in ordner if o not in AUSGESCHLOSSEN)
+        if wurzel.count(os.sep) - CONFIG_ORDNER.count(os.sep) > 4:
+            ordner[:] = []
+        for n in sorted(namen):
+            pfad = os.path.join(wurzel, n)
+            if n.endswith((".yaml", ".yml")) and n != "secrets.yaml" and pfad != erste:
+                dateien.append(pfad)
     return dateien
+
+
+def _wert(roh):
+    wert = roh.split(" #")[0].strip()
+    if wert.startswith("!secret"):
+        return _secret(wert.split(None, 1)[1].strip())
+    return wert.strip("'\"")
 
 
 def db_url_aus_konfiguration():
     """
-    Sucht `db_url:` in einem recorder-Abschnitt der configuration.yaml oder
-    eines Packages (auch mit !secret). Liefert (url, datei) oder (None, None).
+    Sucht die Recorder-Datenbank in der YAML-Konfiguration. Liefert (url, quelle)
+    oder (None, None). Reihenfolge:
+      1. `db_url:` in einem `recorder:`-Abschnitt (configuration.yaml, Packages)
+      2. `db_url:` in irgendeiner YAML-Datei (z. B. per `recorder: !include …`)
+      3. ein Eintrag in secrets.yaml, dessen Wert eine Datenbank-URL ist
+    Jeweils auch mit !secret.
     """
+    texte = []
     for datei in _yaml_dateien():
         try:
             with open(datei, encoding="utf-8") as f:
-                text = f.read()
-        except OSError:
+                texte.append((datei, f.read()))
+        except (OSError, UnicodeDecodeError):
             continue
+
+    for datei, text in texte:
         for m in re.finditer(r"^([ \t]*)recorder:[ \t]*\n((?:\1[ \t]+.*\n|[ \t]*\n)*)",
                              text, re.MULTILINE):
             zeile = re.search(r"^\s+db_url\s*:\s*(.+?)\s*$", m.group(2), re.MULTILINE)
-            if not zeile:
-                continue
-            wert = zeile.group(1).split(" #")[0].strip()
-            if wert.startswith("!secret"):
-                wert = _secret(wert.split(None, 1)[1].strip())
-            else:
-                wert = wert.strip("'\"")
-            if wert:
-                return wert, os.path.relpath(datei, CONFIG_ORDNER)
+            if zeile and _wert(zeile.group(1)):
+                return _wert(zeile.group(1)), os.path.relpath(datei, CONFIG_ORDNER)
+
+    for datei, text in texte:
+        zeile = re.search(r"^\s*db_url\s*:\s*(.+?)\s*$", text, re.MULTILINE)
+        if zeile and _wert(zeile.group(1)):
+            return _wert(zeile.group(1)), os.path.relpath(datei, CONFIG_ORDNER)
+
+    try:
+        with open(os.path.join(CONFIG_ORDNER, "secrets.yaml"), encoding="utf-8") as f:
+            for zeile in f:
+                m = re.match(r"^([\w-]+)\s*:\s*['\"]?([a-z+]+://\S+?)['\"]?\s*$", zeile)
+                if m and m.group(2).startswith(DB_SCHEMATA):
+                    return m.group(2), f"secrets.yaml ({m.group(1)})"
+    except OSError:
+        pass
     return None, None
 
 
@@ -383,6 +415,17 @@ def analysieren(url, pruefen=True):
     try:
         jetzt = time.time()
         seit = jetzt - 86400
+
+        if v.typ == "sqlite":
+            letzte = max(os.path.getmtime(v.pfad + e) for e in ("", "-wal")
+                         if os.path.exists(v.pfad + e) and
+                         (e == "" or os.path.getsize(v.pfad + e) > 0))
+            if jetzt - letzte > 86400:
+                stand = time.strftime("%d.%m.%Y", time.localtime(letzte))
+                fehler.append(
+                    f"Hinweis: {os.path.basename(v.pfad)} wird seit {stand} nicht mehr "
+                    "beschrieben – der Recorder nutzt vermutlich eine andere Datenbank "
+                    "(z. B. MariaDB). Dann in den Optionen db_url eintragen.")
 
         zustand = (schritt("Integritätsprüfung", _zustand, v,
                            standard={"geprueft": True, "intakt": False, "meldungen": []})

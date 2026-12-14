@@ -29,7 +29,7 @@ Die Tabellengrößen selbst sind exakt.
 | Fall | Was tun |
 |---|---|
 | Standard (SQLite) | nichts – `home-assistant_v2.db` im Konfigurationsordner wird automatisch gefunden |
-| `recorder: db_url:` in der `configuration.yaml` oder einem Package | nichts – die URL wird gelesen, auch mit `!secret` |
+| `recorder: db_url:` in der `configuration.yaml`, einem Package, einer per `!include` eingebundenen Datei oder als URL in der `secrets.yaml` | nichts – die URL wird gefunden, auch mit `!secret` |
 | Sonst | `db_url` in den Optionen setzen, z. B. `mysql://benutzer:passwort@core-mariadb/homeassistant` |
 
 Unterstützt werden SQLite und MariaDB/MySQL. Die Datenbank wird nur gelesen
@@ -57,6 +57,14 @@ Recorder-Bereinigung um 04:12 Uhr.
 | `aufbewahrung_tage` | Ältere Berichte löschen, `0` = nie |
 
 Die Berichte liegen unter `/share/datenbankbericht/`.
+
+## Alte SQLite-Datei nach Umstieg auf MariaDB
+
+Nach dem Wechsel auf MariaDB bleibt die alte `home-assistant_v2.db` liegen.
+Findet das Add-on keine `db_url`, wertet es diese Datei aus und meldet, dass
+sie seit Langem nicht mehr beschrieben wird. Dann die URL in der Option
+`db_url` eintragen. Die alte Datei (samt `-wal`/`-shm`) kann gelöscht werden,
+wenn ihr Verlauf nicht mehr gebraucht wird.
 
 ## Beschädigte Datenbank
 

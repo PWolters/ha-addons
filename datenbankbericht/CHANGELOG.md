@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0
+- Datenbank-Erkennung deutlich gründlicher: `db_url` wird jetzt auch gefunden bei `recorder: !include …`, in beliebigen YAML-Dateien des Konfigurationsordners und als Datenbank-URL in der `secrets.yaml`
+- Hinweis im Bericht, wenn die SQLite-Datei seit über einem Tag nicht mehr beschrieben wird (typisch nach dem Umstieg auf MariaDB: die alte `home-assistant_v2.db` bleibt liegen)
+- MariaDB-Auswertung gegen einen echten MariaDB-Server getestet
+
 ## 1.1.2
 - Neu: Oberfläche listet alle Datenbankdateien im Konfigurationsordner (`*.db*`, `*corrupt*`) mit Größe, Änderungszeit und Dateikopf sowie die SQLite-Version – hilft, alte oder von HA umbenannte Dateien zu erkennen
 
