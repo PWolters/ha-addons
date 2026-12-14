@@ -1,0 +1,36 @@
+configuration:
+  uhrzeit:
+    name: Time
+    description: When the report is created every day (HH:MM).
+  db_url:
+    name: Database URL
+    description: Empty = automatic (recorder db_url from configuration.yaml, otherwise the default SQLite file). For MariaDB e.g. mysql://user:password@core-mariadb/homeassistant
+  top_anzahl:
+    name: Number of top entries
+    description: How many entities and statistics are listed in the report.
+  verlauf_tage:
+    name: History (days)
+    description: Period of the database size chart.
+  mail:
+    name: Send e-mail
+    description: Send the report by e-mail automatically.
+  mail_empfaenger:
+    name: Recipients
+  smtp_server:
+    name: SMTP server
+  smtp_port:
+    name: SMTP port
+  smtp_verschluesselung:
+    name: Encryption
+  smtp_benutzer:
+    name: SMTP user
+  smtp_passwort:
+    name: SMTP password
+  absender:
+    name: Sender
+    description: Sender e-mail address. Empty = SMTP user, if it is an e-mail address.
+  aufbewahrung_tage:
+    name: Keep reports (days)
+    description: Older reports are deleted. 0 = keep forever.
+  log_level:
+    name: Log level

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Datenbankbericht</title>
+<style>
+  :root { --bg:#fafafa; --karte:#fff; --text:#1f1f1f; --leise:#6b6b6b; --linie:#e7e7e7;
+          --akzent:#257de0; --fehler:#c62828; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#111; --karte:#1c1c1c; --text:#e8e8e8; --leise:#9a9a9a; --linie:#303030;
+            --akzent:#338ced; --fehler:#ef5350; }
+  }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+         background:var(--bg); color:var(--text); }
+  main { max-width:720px; margin:0 auto; padding:16px; }
+  h1 { font-size:22px; margin:8px 0 4px; }
+  .leise { color:var(--leise); font-size:14px; }
+  .karte { background:var(--karte); border:1px solid var(--linie); border-radius:12px;
+           padding:16px; margin:16px 0; }
+  button { font:inherit; border:0; border-radius:8px; padding:10px 16px; cursor:pointer;
+           background:var(--akzent); color:#fff; }
+  button.zweit { background:transparent; color:var(--akzent); border:1px solid var(--linie);
+                 padding:6px 10px; font-size:14px; }
+  button:disabled { opacity:.5; cursor:default; }
+  label { display:inline-flex; gap:6px; align-items:center; margin-left:12px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td { padding:8px 4px; border-bottom:1px solid var(--linie); }
+  td:last-child { text-align:right; white-space:nowrap; }
+  a { color:var(--akzent); }
+  #meldung { margin-top:12px; font-size:14px; }
+  #meldung.fehler { color:var(--fehler); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Datenbankbericht</h1>
+  <div class="leise" id="info">…</div>
+
+  <div class="karte">
+    <button id="los">Jetzt erstellen</button>
+    <label><input type="checkbox" id="mailen"> per E-Mail senden</label>
+    <div id="meldung" class="leise"></div>
+  </div>
+
+  <div class="karte">
+    <strong>Berichte</strong>
+    <table id="liste"></table>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+
+function meldung(text, fehler) {
+  $("meldung").textContent = text;
+  $("meldung").className = fehler ? "fehler" : "leise";
+}
+
+async function laden() {
+  const r = await fetch("api/status");
+  const s = await r.json();
+  let info = `Täglich um ${s.uhrzeit} Uhr`;
+  info += s.mail ? ` · Mail an ${s.empfaenger.join(", ")}` : " · ohne Mail";
+  if (s.letzter_lauf) info += ` · zuletzt ${s.letzter_lauf.zeit} (${s.letzter_lauf.groesse})`;
+  $("info").textContent = info;
+  $("los").disabled = s.laeuft;
+  const t = $("liste");
+  t.replaceChildren();
+  if (!s.berichte.length) {
+    t.insertRow().insertCell().textContent = "Noch keine Berichte.";
+  }
+  for (const b of s.berichte) {
+    const z = t.insertRow();
+    const a = document.createElement("a");
+    a.href = "api/datei/" + encodeURIComponent(b.datei);
+    a.textContent = b.datei;
+    z.insertCell().append(a);
+    z.insertCell().textContent = b.erstellt;
+    const knopf = document.createElement("button");
+    knopf.className = "zweit";
+    knopf.textContent = "Mailen";
+    knopf.onclick = () => mailen(b.datei, knopf);
+    z.insertCell().append(knopf);
+  }
+}
+
+async function mailen(datei, knopf) {
+  knopf.disabled = true;
+  try {
+    const r = await fetch("api/mailen", { method: "POST", headers: {"Content-Type": "application/json"},
+                                          body: JSON.stringify({ datei }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.fehler || r.status);
+    meldung(`${datei} an ${d.an} verschickt.`);
+  } catch (e) { meldung("Mailen fehlgeschlagen: " + e.message, true); }
+  knopf.disabled = false;
+}
+
+$("los").onclick = async () => {
+  $("los").disabled = true;
+  meldung("Analyse läuft – bei großen Datenbanken kann das einige Minuten dauern …");
+  try {
+    const r = await fetch("api/erstellen", { method: "POST", headers: {"Content-Type": "application/json"},
+                                             body: JSON.stringify({ mailen: $("mailen").checked }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.fehler || r.status);
+    meldung(`Fertig in ${d.dauer_s} s – Datenbank ${d.groesse}` + (d.gemailt ? `, an ${d.gemailt} gemailt.` : "."));
+  } catch (e) { meldung("Fehler: " + e.message, true); }
+  laden();
+};
+
+laden();
+</script>
+</body>
+</html>

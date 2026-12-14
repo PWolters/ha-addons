@@ -1,0 +1,83 @@
+# Datenbankbericht
+
+Analysiert jeden Morgen die Recorder-Datenbank von Home Assistant und
+verschickt das Ergebnis als PDF per E-Mail: Welche Tabellen, Entitäten,
+Statistiken und Ereignistypen belegen den meisten Platz – und wie wächst die
+Datenbank?
+
+## Inhalt des Berichts
+
+- **Kennzahlen** – Gesamtgröße mit Veränderung seit dem letzten Bericht,
+  Anzahl Zustände (davon neu in 24 h), Statistikzeilen, Ereignisse und wie
+  weit der Verlauf zurückreicht
+- **Größe der Datenbank** – Verlauf der letzten Tage als Diagramm (ab dem
+  zweiten Bericht)
+- **Tabellen** – Zeilen, Größe inkl. Indizes und Anteil
+- **Entitäten** – die größten mit Zeilen, neuen Zeilen in 24 h, geschätzter
+  Größe und Anteil; Anzeigenamen kommen aus Home Assistant
+- **Vielschreiber** – Entitäten mit mehr als einer Änderung pro Minute:
+  Kandidaten für `recorder: exclude` oder ein selteneres Abfrageintervall
+- **Statistiken** – Stunden- und 5-Minuten-Werte je Statistik
+- **Ereignistypen** – Anzahl gesamt und in 24 h
+
+Die Größen je Entität, Statistik und Ereignistyp sind Schätzungen: Der Platz
+einer Tabelle wird nach Zeilenzahl (bei Attributen nach deren Länge) verteilt.
+Die Tabellengrößen selbst sind exakt.
+
+## Datenbank
+
+| Fall | Was tun |
+|---|---|
+| Standard (SQLite) | nichts – `home-assistant_v2.db` im Konfigurationsordner wird automatisch gefunden |
+| `recorder: db_url:` in der `configuration.yaml` | nichts – die URL wird gelesen, auch mit `!secret` |
+| Sonst | `db_url` in den Optionen setzen, z. B. `mysql://benutzer:passwort@core-mariadb/homeassistant` |
+
+Unterstützt werden SQLite und MariaDB/MySQL. Die Datenbank wird nur gelesen
+(SQLite schreibgeschützt geöffnet); für MariaDB genügt ein Benutzer mit
+SELECT-Rechten. Der Konfigurationsordner wird mit Schreibrecht eingebunden,
+weil SQLite im WAL-Modus auch beim reinen Lesen die `-shm`-Datei braucht.
+
+Bei großen Datenbanken (mehrere GB) dauert die Analyse einige Minuten – die
+Uhrzeit daher in eine ruhige Zeit legen und nicht auf die nächtliche
+Recorder-Bereinigung um 04:12 Uhr.
+
+## Konfiguration
+
+| Option | Bedeutung |
+|---|---|
+| `uhrzeit` | Wann der Bericht täglich erstellt wird, z. B. `06:00` |
+| `db_url` | Leer = automatisch (siehe oben) |
+| `top_anzahl` | Wie viele Entitäten und Statistiken aufgelistet werden |
+| `verlauf_tage` | Zeitraum des Größen-Diagramms |
+| `mail` | Automatisch per E-Mail verschicken |
+| `mail_empfaenger` | Liste der Empfänger |
+| `smtp_*` | Zugangsdaten des Mailservers |
+| `absender` | Absenderadresse – Pflicht, wenn der SMTP-Benutzer keine E-Mail-Adresse ist |
+| `aufbewahrung_tage` | Ältere Berichte löschen, `0` = nie |
+
+Die Berichte liegen unter `/share/datenbankbericht/`.
+
+## Weboberfläche
+
+In der Seitenleiste unter **Datenbankbericht**: Bericht sofort erstellen
+(optional mailen), frühere Berichte herunterladen oder erneut mailen.
+
+## Automationen
+
+Bericht aus einer Automation heraus erstellen:
+
+```yaml
+action: hassio.addon_stdin
+data:
+  addon: <slug>_datenbankbericht
+  input:
+    aktion: erstellen
+    mailen: true
+```
+
+Den Slug zeigt die Adresszeile auf der Add-on-Seite. `aktion: mailen`
+verschickt den neuesten Bericht erneut.
+
+Nach jedem Bericht feuert das Event `datenbankbericht_erstellt` mit `datei`,
+`gesamt_bytes` und `gemailt` – z. B. für eine Warnung, wenn die Datenbank eine
+bestimmte Größe überschreitet.
