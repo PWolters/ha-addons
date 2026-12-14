@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.6.1
+- Protokoll: Debug-Meldungen der SMB-Bibliotheken (z. B. „Python gssapi not available“) ausgeblendet – sie sind harmlos, die Anmeldung läuft über NTLM
+
 ## 1.6.0
 - Neu: Bericht auf einer SMB-Freigabe ablegen (Windows, NAS, Samba; SMB 2/3) – neben Drucken und Mailen, beim Erstellen, in der Automation, automatisch täglich und im Archiv (Knopf „SMB“)
 - Zielordner mit Platzhaltern `{jahr}` und `{monat}`; fehlende Ordner werden angelegt

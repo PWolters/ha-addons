@@ -131,6 +131,9 @@ async def main():
         datefmt="%Y-%m-%d %H:%M:%S",
     )
     logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
+    # SMB-Bibliotheken: Kerberos-Hinweise und Protokolldetails nur bei Problemen
+    for name in ("spnego", "smbprotocol", "smbclient"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     _LOGGER.info("Statusbericht startet")
 
     async with aiohttp.ClientSession() as session:
