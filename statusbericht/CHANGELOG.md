@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.0
+- Neu: Option `ablage_ordner` – Bericht direkt in einen Ordner unter `/share` dieses Home Assistant kopieren (z. B. `paperless/consume` für den Paperless-Eingang), ohne Umweg über SMB und das Samba-Add-on; die Datei wird erst unter `.part` geschrieben und dann umbenannt, damit Paperless keine halbe Datei liest
+- „SMB prüfen“ heißt jetzt „Ablage prüfen“ und prüft je nach Einstellung den lokalen Ordner oder die SMB-Freigabe
+- Verständliche Meldung für „SMB socket was closed“ (Server beendet die Verbindung sofort)
+
 ## 1.6.2
 - Behoben: Das Add-on beendete sich bei „SMB prüfen“ bzw. beim Ablegen ohne Fehlermeldung. SMB läuft jetzt in einem eigenen Prozess – stürzt dort eine Bibliothek ab, bleibt das Add-on am Leben, die Oberfläche zeigt „SMB-Modul abgestürzt“ und das Protokoll den genauen Grund (inkl. C-Stack)
 - Zeitlimit von 120 s je SMB-Vorgang

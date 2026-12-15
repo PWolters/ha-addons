@@ -72,6 +72,14 @@ Im Modus `ipp` wird das PDF direkt an den Drucker geschickt. Mit
 **Drucker prüfen** in der Weboberfläche siehst du, ob der Drucker PDF annimmt.
 Falls nicht, einen CUPS-Server verwenden (Modus `cups`).
 
+### Ablage auf diesem Home Assistant
+
+Liegt das Ziel auf demselben Home Assistant – etwa der Eingangsordner von
+Paperless-ngx unter `\\<HA>\share\paperless\consume` –, braucht es kein SMB:
+`ablage_ordner: paperless/consume` eintragen (Pfad unterhalb von `/share`).
+Dann kopiert das Add-on direkt dorthin; die SMB-Angaben werden nicht genutzt.
+Eingeschaltet wird die Ablage wie bisher mit `smb: true`.
+
 ### SMB-Freigabe
 
 Neben Drucken und Mailen kann der Bericht auf eine Windows-Freigabe, ein NAS

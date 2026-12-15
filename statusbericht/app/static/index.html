@@ -162,7 +162,7 @@
     <div class="info" id="einstellungen">…</div>
     <div class="zeile" style="margin-top:10px">
       <button id="pruefen">Drucker prüfen</button>
-      <button id="smbPruefen">SMB prüfen</button>
+      <button id="smbPruefen">Ablage prüfen</button>
     </div>
     <div class="meldung info" id="druckerInfo"></div>
   </section>
@@ -229,7 +229,7 @@ async function laden() {
     `Mindestaufenthalt: <b>${s.mindestdauer ? esc(s.mindestdauer) + " Min." : "aus"}</b><br>` +
     `Drucken: <b>${s.drucken ? "ja" : "nein"}</b> (${esc(s.druckmodus)}: ${esc(s.drucker || "–")})<br>` +
     `E-Mail: <b>${s.mail ? "ja" : "nein"}</b>${s.empfaenger.length ? " an " + esc(s.empfaenger.join(", ")) : ""}<br>` +
-    `SMB: <b>${s.smb ? "ja" : "nein"}</b>${s.smb_ziel ? " nach " + esc(s.smb_ziel) : " (nicht eingerichtet)"}<br>` +
+    `Ablage: <b>${s.smb ? "ja" : "nein"}</b>${s.smb_ziel ? " nach " + esc(s.smb_ziel) : " (nicht eingerichtet)"}<br>` +
     `Letzter Lauf: ${lauf}`;
 
   const t = $("archiv");

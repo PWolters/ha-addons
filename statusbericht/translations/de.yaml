@@ -44,6 +44,9 @@ configuration:
   smb:
     name: Auf SMB ablegen
     description: Bericht automatisch auf eine Windows-/NAS-Freigabe kopieren.
+  ablage_ordner:
+    name: Ablage auf diesem Home Assistant
+    description: Ordner unter /share, z. B. paperless/consume. Ist er gesetzt, wird der Bericht direkt dorthin kopiert und die SMB-Angaben darunter werden nicht genutzt. Platzhalter {jahr} und {monat} möglich.
   smb_server:
     name: SMB-Server
     description: Hostname oder IP, z. B. nas.local oder 192.168.1.20

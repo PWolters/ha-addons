@@ -232,8 +232,8 @@ class Dienst:
                     ergebnis["smb_ziel"] = await self.ablegen(datei)
                     ergebnis["abgelegt"] = True
                 except Exception as e:
-                    _LOGGER.error("SMB-Ablage fehlgeschlagen: %s", e)
-                    ergebnis["fehler"].append(f"SMB: {e}")
+                    _LOGGER.error("Ablage fehlgeschlagen: %s", e)
+                    ergebnis["fehler"].append(f"Ablage: {e}")
 
             return await self._abschluss(ergebnis)
 

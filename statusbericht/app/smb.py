@@ -33,6 +33,9 @@ FEHLERTEXTE = {
     "STATUS_OBJECT_PATH_NOT_FOUND": "Ordner nicht gefunden",
     "STATUS_NOT_FOUND": "Freigabe nicht gefunden – bitte den Namen der Freigabe prüfen",
     "STATUS_DISK_FULL": "Auf der Freigabe ist kein Platz mehr",
+    "socket was closed": "Der Server hat die Verbindung sofort beendet – häufig eine "
+                         "Zugriffsbeschränkung des Servers (z. B. allow_hosts im Samba-Add-on), "
+                         "verlangte Verschlüsselung/Signierung oder nur SMB1",
 }
 
 
@@ -54,6 +57,54 @@ class SmbFehler(RuntimeError):
     pass
 
 
+# --------------------------------------------------------------------------
+# Lokale Ablage (Ordner unter /share, z. B. Paperless-Eingang)
+# --------------------------------------------------------------------------
+
+SHARE = os.environ.get("SHARE_ORDNER", "/share")
+
+
+def _lokal_ordner(optionen, von=None):
+    """Zielordner unter /share oder None, wenn keine lokale Ablage eingestellt ist."""
+    ordner = (optionen.get("ablage_ordner") or "").strip().replace("\\", "/").strip("/")
+    if not ordner:
+        return None
+    if ordner.startswith("share/"):
+        ordner = ordner[len("share/"):]
+    if von is not None:
+        ordner = ordner.replace("{jahr}", f"{von:%Y}").replace("{monat}", f"{von:%m}")
+    pfad = os.path.normpath(os.path.join(SHARE, ordner))
+    if pfad != SHARE and not pfad.startswith(SHARE + os.sep):
+        raise SmbFehler("Ablageordner muss unter /share liegen")
+    return pfad
+
+
+def _lokal_kopieren(optionen, quelle, von=None):
+    ordner = _lokal_ordner(optionen, von)
+    try:
+        os.makedirs(ordner, exist_ok=True)
+        ziel = os.path.join(ordner, os.path.basename(quelle))
+        # Erst unter anderem Namen schreiben, damit z. B. Paperless keine halbe Datei liest
+        teil = ziel + ".part"
+        shutil.copyfile(quelle, teil)
+        os.replace(teil, ziel)
+    except OSError as e:
+        raise SmbFehler(f"Ablage in {ordner} fehlgeschlagen: {e.strerror or e}") from e
+    return ziel
+
+
+def _lokal_pruefen(optionen):
+    ordner = _lokal_ordner(optionen)
+    # Ordner mit Platzhaltern entstehen erst beim Ablegen – den festen Teil davor prüfen
+    if "{" in ordner:
+        ordner = ordner[:ordner.index("{")].rstrip("/") or SHARE
+    if not os.path.isdir(ordner):
+        raise SmbFehler(f"Ordner {ordner} gibt es nicht – bitte Pfad prüfen")
+    if not os.access(ordner, os.W_OK):
+        raise SmbFehler(f"In {ordner} darf nicht geschrieben werden")
+    return {"ziel": ordner, "eintraege": len(os.listdir(ordner))}
+
+
 def _teile(optionen):
     server = (optionen.get("smb_server") or "").strip().strip("\\/")
     freigabe = (optionen.get("smb_freigabe") or "").strip().strip("\\/")
@@ -70,7 +121,13 @@ def _ordner(optionen, von=None):
 
 
 def ziel_text(optionen):
-    """Zielangabe für die Anzeige, z. B. \\\\nas\\daten\\Statusberichte"""
+    """Zielangabe für die Anzeige, z. B. \\\\nas\\daten\\Statusberichte oder /share/…"""
+    try:
+        lokal = _lokal_ordner(optionen)
+        if lokal:
+            return lokal
+    except SmbFehler as e:
+        return str(e)
     try:
         server, freigabe = _teile(optionen)
     except SmbFehler:
@@ -176,6 +233,10 @@ async def _im_prozess(auftrag):
 
 
 async def hochladen(optionen, pfad, von=None):
+    if _lokal_ordner(optionen):
+        ziel = await asyncio.to_thread(_lokal_kopieren, optionen, pfad, von)
+        _LOGGER.info("Abgelegt: %s", ziel)
+        return ziel
     ziel = await _im_prozess({"aktion": "hochladen", "optionen": optionen, "pfad": pfad,
                               "von": von.isoformat() if von else None})
     _LOGGER.info("Auf SMB abgelegt: %s", ziel)
@@ -184,6 +245,8 @@ async def hochladen(optionen, pfad, von=None):
 
 async def pruefen(optionen):
     """Meldet sich an und liest die Freigabe – zum Testen der Einstellungen."""
+    if _lokal_ordner(optionen):
+        return _lokal_pruefen(optionen)
     return await _im_prozess({"aktion": "pruefen", "optionen": optionen})
 
 

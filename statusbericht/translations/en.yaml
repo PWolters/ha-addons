@@ -38,6 +38,9 @@ configuration:
   smb:
     name: Save to SMB share
     description: Copy the report to a Windows/NAS share automatically.
+  ablage_ordner:
+    name: Folder on this Home Assistant
+    description: Folder below /share, e.g. paperless/consume. If set, the report is copied there directly and the SMB settings below are not used. Placeholders {jahr} and {monat} allowed.
   smb_server:
     name: SMB server
     description: Hostname or IP, e.g. nas.local or 192.168.1.20
