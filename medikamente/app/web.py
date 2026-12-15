@@ -464,6 +464,13 @@ def app_erstellen(d):
         await d.einzeln(person(request), int(request.match_info["eid"]), status)
         return web.json_response({"ok": True})
 
+    @routes.post("/api/einnahme/{eid}/zeit")
+    async def einnahme_zeit(request):
+        daten = await request.json()
+        n = await d.zeit_korrigieren(person(request), int(request.match_info["eid"]),
+                                     daten.get("zeit"), bool(daten.get("gruppe")))
+        return web.json_response({"ok": True, "anzahl": n})
+
     @routes.post("/api/zusaetzlich")
     async def zusaetzlich(request):
         daten = await request.json()

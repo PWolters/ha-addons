@@ -1045,6 +1045,38 @@ class Dienst:
                 await self._mitteilungen_loeschen(p, z["geplant"], [z])
             await self.sensoren(jetzt, erzwingen=True)
 
+    async def zeit_korrigieren(self, pers, einnahme_id, zeit, gruppe=False, quelle="web"):
+        """Uhrzeit einer genommenen Einnahme nachträglich ändern (gruppe: alle genommenen
+        Einnahmen derselben geplanten Zeit mit)."""
+        async with self.sperre:
+            z = self.db.einnahme(einnahme_id, pers)
+            if not z or z["status"] != "genommen":
+                raise ValueError("Nur genommene Einnahmen haben eine Uhrzeit")
+            jetzt = self.jetzt()
+            neu = self._zeit_pruefen(zeit, "Uhrzeit")[:16] + ":00"
+            neu_dt = self.lokal(neu)
+            if neu_dt > jetzt + timedelta(minutes=1):
+                raise ValueError("Die Uhrzeit liegt in der Zukunft")
+            bezug = self.lokal(z["geplant"]) if z["geplant"] else self.lokal(z["zeitpunkt"])
+            if abs(neu_dt - bezug) > timedelta(hours=12):
+                raise ValueError(f"Die Uhrzeit liegt zu weit von {self.uhr(z['geplant'] or z['zeitpunkt'])} Uhr entfernt")
+            if gruppe and z["geplant"]:
+                ids = [e["id"] for e in self.db.alle(
+                    "SELECT id FROM einnahmen WHERE person_id = ? AND geplant = ? AND status = 'genommen'",
+                    pers, z["geplant"])]
+            else:
+                ids = [einnahme_id]
+            for i in ids:
+                self.db.ausfuehren("UPDATE einnahmen SET zeitpunkt = ? WHERE id = ?", neu, i)
+            p = self.konfig(pers)
+            _LOGGER.info("%s: Einnahmezeit %s (%s) korrigiert: %s → %s (%d Einträge)", p["name"],
+                         z["geplant"] or "zusätzlich", z["name"], self.uhr(z["zeitpunkt"]), self.uhr(neu), len(ids))
+        await self.ha.event_ausloesen("medikamente_zeit_korrigiert", {
+            "person": p["name"], "geplant": z["geplant"], "alt": z["zeitpunkt"], "neu": neu,
+            "anzahl": len(ids), "quelle": quelle})
+        await self.sensoren(jetzt, erzwingen=True)
+        return len(ids)
+
     async def spaeter(self, pers, geplant=None, quelle="web"):
         async with self.sperre:
             p = self.konfig(pers)

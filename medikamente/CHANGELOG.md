@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.31.0
+- **Uhrzeit nachträglich korrigieren:** In „Heute“ auf die Zeit hinter einer genommenen Einnahme tippen (· 09:40 ✏️) → richtige Uhrzeit eintragen, auf Wunsch für alle Medikamente derselben Einnahmezeit. Essensfenster und Sensoren richten sich danach; Ereignis `medikamente_zeit_korrigiert`
+- Alle Sicherheitsabfragen (Löschen, Drucken, wieder offen) nutzen jetzt den eigenen Dialog statt des Systemfensters
+
 ## 1.30.3
 - Medikationsplan: neue Spalte **Vorrat** in der Tabelle – Restbestand, Reichweite in Tagen und „bis“-Datum (rot hinterlegt, wenn knapp). Name, Stärke und Uhrzeitspalten rücken dafür etwas zusammen, Hinweise in kleinerer Schrift – die Tabelle bleibt auf der ersten Seite (jetzt passen sogar 13 Zeilen)
 

@@ -120,6 +120,7 @@
   .eb .tick.vorauss { background: none; border-left: 3px dotted #1a237e; width: 0; }
   .eb .jetzt { position: absolute; top: -9px; bottom: -9px; width: 0; border-left: 2px solid #000; }
   .eb .jetzt::after { content: "jetzt"; position: absolute; top: -18px; left: -14px; font-size: 11px; font-weight: 600; }
+  a.zeitkorr { color: var(--leise); text-decoration: none; white-space: nowrap; }
   .eb .mahl { position: absolute; top: -26px; font-size: 16px; transform: translateX(-50%); line-height: 1; }
   .eb .mahl::after { content: ""; position: absolute; left: 50%; top: 18px; height: 42px; border-left: 2px dashed #6d4c41; }
   .zeit s, .kopf s { color: var(--leise); font-weight: 400; }
@@ -830,7 +831,10 @@ async function ladeHeute() {
           <span class="abzeichen s-${g.status}">${g.geplant ? STATUS[g.status] : "zusätzlich"}</span></div>
         ${g.einnahmen.map(e => `<div class="einnahme">
           <span style="display:flex;align-items:center;gap:8px">${pilleBild(e.medikament_id, e.foto, e.name)}<span>${esc(menge(e.menge, e.einheit))} ${esc(e.name)}
-            ${e.status === "genommen" && e.zeitpunkt && e.geplant ? `<span class="info"> · ${uhr(e.zeitpunkt)}</span>` : ""}</span></span>
+            ${e.status === "genommen" && e.zeitpunkt ? `<a href="#" class="zeitkorr info" data-eid="${e.id}" data-zeit="${e.zeitpunkt}"
+                data-geplant="${e.geplant || ""}" data-name="${esc(e.name)}"
+                data-anzahl="${g.einnahmen.filter(x => x.status === "genommen").length}"
+                title="Uhrzeit ändern"> · ${uhr(e.zeitpunkt)} ✏️</a>` : ""}</span></span>
           ${e.geplant ? `<span class="aktionen">${e.status === "offen"
               ? `<button class="klein ok-knopf" data-id="${e.id}" data-status="genommen">✅</button>
                  <button class="klein aus-knopf" data-id="${e.id}" data-status="ausgelassen">Auslassen</button>`
@@ -839,9 +843,35 @@ async function ladeHeute() {
         </div>`).join("")}
       </div>`).join("");
     liste.querySelectorAll("button[data-id]").forEach(b => b.onclick = async () => {
-      if (b.dataset.frage && !confirm("Diese Einnahme wieder auf „offen“ setzen? Die Erinnerung startet dann neu.")) return;
+      if (b.dataset.frage && await frage("Diese Einnahme wieder auf „offen“ setzen? Die Erinnerung startet dann neu.",
+          [{text: "Auf offen setzen", wert: true, klasse: "primaer"}, {text: "Abbrechen", wert: null}]) !== true) return;
       try { await api("POST", `api/einnahme/${b.dataset.id}`, {status: b.dataset.status}); await ladeHeute(); }
-      catch (e) { alert(e.message); }
+      catch (e) { await frage(esc(e.message), [{text: "OK", wert: null}]); }
+    });
+    // Uhrzeit einer genommenen Einnahme nachträglich korrigieren
+    liste.querySelectorAll("a.zeitkorr").forEach(a => a.onclick = async (ev) => {
+      ev.preventDefault();
+      const d = a.dataset, mehrere = d.geplant && Number(d.anzahl) > 1;
+      const ok = await frage(`<b>Wann genommen?</b><br>${d.name}${d.geplant ? ` (geplant ${uhr(d.geplant)} Uhr)` : ""}<br>
+        <input type="time" id="korrZeit" value="${d.zeit.slice(11, 16)}" style="margin-top:10px;font-size:20px">
+        ${mehrere ? `<label style="display:flex;gap:8px;align-items:center;margin-top:10px">
+          <input type="checkbox" id="korrAlle" checked style="width:22px;height:22px"> für alle ${d.anzahl} Medikamente von ${uhr(d.geplant)} Uhr</label>` : ""}
+        <div class="info" style="margin-top:8px">Die Essenszeiten richten sich danach.</div>`,
+        [{text: "Speichern", wert: true, klasse: "primaer"}, {text: "Abbrechen", wert: null}]);
+      if (ok !== true) return;
+      const um = $("korrZeit").value;
+      if (!um) return;
+      // Datum: das der bisherigen Zeit; liegt die neue Uhrzeit dann mehr als 12 Std. daneben, Tag davor/danach
+      const alt = new Date(d.zeit);
+      let neu = new Date(d.zeit.slice(0, 11) + um);
+      if (neu - alt > 12 * 3600e3) neu.setDate(neu.getDate() - 1);
+      if (alt - neu > 12 * 3600e3) neu.setDate(neu.getDate() + 1);
+      neu.setMinutes(neu.getMinutes() - neu.getTimezoneOffset());
+      try {
+        await api("POST", `api/einnahme/${d.eid}/zeit`, {zeit: neu.toISOString().slice(0, 16),
+          gruppe: mehrere && $("korrAlle") && $("korrAlle").checked});
+        await ladeHeute();
+      } catch (e) { await frage(esc(e.message), [{text: "OK", wert: null}]); }
     });
   }
 
@@ -1016,7 +1046,7 @@ async function ladeTagebuch() {
       <button class="klein gefahr" data-loeschen="${e.id}">✕</button></div>`;
   }).join("");
   el.querySelectorAll("button[data-loeschen]").forEach(b => b.onclick = async () => {
-    if (!confirm("Eintrag löschen?")) return;
+    if (!await bestaetigen("Eintrag löschen?", "Löschen", true)) return;
     await api("DELETE", `api/tagebuch/${b.dataset.loeschen}`); ladeTagebuch();
   });
   el.querySelectorAll("[data-schlaf-bearbeiten]").forEach(b => b.onclick = () => {
@@ -1034,7 +1064,7 @@ async function ladeTagebuch() {
     } catch (e) { alert(e.message); }
   });
   el.querySelectorAll("[data-schlaf-loeschen]").forEach(b => b.onclick = async () => {
-    if (!confirm("Schlafphase löschen?")) return;
+    if (!await bestaetigen("Schlafphase löschen?", "Löschen", true)) return;
     await api("DELETE", `api/schlaf/${b.dataset.schlafLoeschen}`); ladeTagebuch();
   });
 }
@@ -1082,7 +1112,7 @@ async function ladeMedikamente() {
   el.querySelectorAll("[data-bearbeiten]").forEach(b => b.onclick = () => medBearbeiten(b.dataset.bearbeiten));
   el.querySelectorAll("[data-mloeschen]").forEach(b => b.onclick = async () => {
     const m = medDaten.find(x => x.id == b.dataset.mloeschen);
-    if (!confirm(`${m.name} samt Einnahmezeiten löschen? Bisherige Einnahmen bleiben im Bericht.`)) return;
+    if (!await bestaetigen(`<b>${esc(m.name)}</b> samt Einnahmezeiten löschen? Bisherige Einnahmen bleiben im Bericht.`, "Löschen", true)) return;
     await api("DELETE", `api/medikamente/${m.id}`); ladeMedikamente();
   });
 }
@@ -1117,6 +1147,12 @@ $("mtRezept").onclick = async () => {
   } catch (e) { melden("mtRezeptMeldung", "❌ " + e.message, true); }
   $("mtRezept").disabled = false;
 };
+
+// Ja/Abbrechen-Abfrage im eigenen Dialog (statt confirm())
+async function bestaetigen(html, knopf = "OK", gefahr = false) {
+  return await frage(html, [{text: knopf, wert: true, klasse: gefahr ? "gefahr" : "primaer"},
+                            {text: "Abbrechen", wert: null}]) === true;
+}
 
 // Frage mit eigenen Knöpfen (confirm() kennt nur OK/Abbrechen). Ergebnis: wert des Knopfs, Abbrechen = null
 function frage(html, knoepfe) {
@@ -1232,7 +1268,7 @@ async function ladeAerzte() {
   $("aerzteListe").querySelectorAll("[data-abearbeiten]").forEach(b => b.onclick = () => arztBearbeiten(Number(b.dataset.abearbeiten)));
   $("aerzteListe").querySelectorAll("[data-aloeschen]").forEach(b => b.onclick = async () => {
     const a = aerzteDaten.find(x => x.id == b.dataset.aloeschen);
-    if (!confirm(`${a.name} löschen? Die Medikamente bleiben, nur ohne Arzt.`)) return;
+    if (!await bestaetigen(`<b>${esc(a.name)}</b> löschen? Die Medikamente bleiben, nur ohne Arzt.`, "Löschen", true)) return;
     await api("DELETE", `api/aerzte/${a.id}`); ladeMedikamente();
   });
   $("aerzteListe").querySelectorAll("[data-anfordern]").forEach(b => b.onclick = () => rezeptPanel(Number(b.dataset.anfordern)));
@@ -1718,7 +1754,7 @@ async function ladePlan() {
   </div>`).join("");
   el.querySelectorAll("[data-pbearbeiten]").forEach(b => b.onclick = () => planBearbeiten(b.dataset.pbearbeiten));
   el.querySelectorAll("[data-ploeschen]").forEach(b => b.onclick = async () => {
-    if (!confirm("Einnahmezeit löschen?")) return;
+    if (!await bestaetigen("Einnahmezeit löschen?", "Löschen", true)) return;
     await api("DELETE", `api/plan/${b.dataset.ploeschen}`); ladePlan();
   });
 }
@@ -2034,7 +2070,7 @@ document.querySelectorAll("[data-plan-pdf]").forEach(b => b.onclick = () =>
   dokumentOeffnen("plan", b.closest("section").dataset.seite === "plan" ? "mpMeldung2" : "mpMeldung"));
 $("pdfTeilen").onclick = () => pdfTeilen().catch(e => melden("pdfMeldung", e.message, true));
 $("pdfDrucken").onclick = async () => {
-  if (!confirm("An den Drucker senden?")) return;
+  if (!await bestaetigen("An den Drucker senden?", "Drucken")) return;
   try { const j = await api("POST", `api/dokument/${dok.id}/drucken`, {}); melden("pdfMeldung", j.meldung); }
   catch (e) { melden("pdfMeldung", e.message, true); }
 };

@@ -261,6 +261,14 @@ das: nichts essen von **16:00 bis 17:30**.
 - Noch nicht genommene Einnahmen sind schraffiert und zählen nach Plan; ist
   eine überfällig, dauert die Pause, bis sie bestätigt ist.
 
+### Uhrzeit einer Einnahme korrigieren
+
+Bestätigt und doch erst später genommen? In **Heute** auf die Uhrzeit hinter
+der Einnahme tippen (z. B. „· 09:40 ✏️“), die richtige Zeit eintragen und
+**Speichern**. Bei mehreren Medikamenten zur selben Zeit ändert der Haken
+„für alle … Medikamente“ alle auf einmal. Die Essenszeiten rechnen mit der
+neuen Uhrzeit.
+
 ### 5.3 Doch gegessen? „Ich habe gegessen“
 
 Wer in der Pause vor einer Einnahme trotzdem etwas gegessen hat, tippt in der
