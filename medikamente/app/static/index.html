@@ -235,8 +235,10 @@
   <!-- ================= TAGEBUCH ================= -->
   <section data-seite="tagebuch" hidden>
     <div class="karte">
-      <h2>Tagebuch – letzte 7 Tage</h2>
+      <h2 id="tbTitel">Tagebuch – letzte 7 Tage</h2>
+      <div class="info">Einnahmen, Befinden und Schlaf. Tippe auf die Uhrzeit einer Einnahme (✏️), um sie zu korrigieren.</div>
       <div id="tbListe"></div>
+      <button id="tbMehr" style="margin-top:12px">Ältere Tage anzeigen</button>
     </div>
   </section>
 
@@ -848,31 +850,7 @@ async function ladeHeute() {
       try { await api("POST", `api/einnahme/${b.dataset.id}`, {status: b.dataset.status}); await ladeHeute(); }
       catch (e) { await frage(esc(e.message), [{text: "OK", wert: null}]); }
     });
-    // Uhrzeit einer genommenen Einnahme nachträglich korrigieren
-    liste.querySelectorAll("a.zeitkorr").forEach(a => a.onclick = async (ev) => {
-      ev.preventDefault();
-      const d = a.dataset, mehrere = d.geplant && Number(d.anzahl) > 1;
-      const ok = await frage(`<b>Wann genommen?</b><br>${d.name}${d.geplant ? ` (geplant ${uhr(d.geplant)} Uhr)` : ""}<br>
-        <input type="time" id="korrZeit" value="${d.zeit.slice(11, 16)}" style="margin-top:10px;font-size:20px">
-        ${mehrere ? `<label style="display:flex;gap:8px;align-items:center;margin-top:10px">
-          <input type="checkbox" id="korrAlle" checked style="width:22px;height:22px"> für alle ${d.anzahl} Medikamente von ${uhr(d.geplant)} Uhr</label>` : ""}
-        <div class="info" style="margin-top:8px">Die Essenszeiten richten sich danach.</div>`,
-        [{text: "Speichern", wert: true, klasse: "primaer"}, {text: "Abbrechen", wert: null}]);
-      if (ok !== true) return;
-      const um = $("korrZeit").value;
-      if (!um) return;
-      // Datum: das der bisherigen Zeit; liegt die neue Uhrzeit dann mehr als 12 Std. daneben, Tag davor/danach
-      const alt = new Date(d.zeit);
-      let neu = new Date(d.zeit.slice(0, 11) + um);
-      if (neu - alt > 12 * 3600e3) neu.setDate(neu.getDate() - 1);
-      if (alt - neu > 12 * 3600e3) neu.setDate(neu.getDate() + 1);
-      neu.setMinutes(neu.getMinutes() - neu.getTimezoneOffset());
-      try {
-        await api("POST", `api/einnahme/${d.eid}/zeit`, {zeit: neu.toISOString().slice(0, 16),
-          gruppe: mehrere && $("korrAlle") && $("korrAlle").checked});
-        await ladeHeute();
-      } catch (e) { await frage(esc(e.message), [{text: "OK", wert: null}]); }
-    });
+    zeitKorrBinden(liste, ladeHeute);
   }
 
   essenZeigen(daten.essen, daten.jetzt);
@@ -1008,12 +986,50 @@ function dauerSeit(von, bis) {
   const h = Math.floor(min / 60), m = min % 60;
   return h ? `${h} h ${String(m).padStart(2, "0")} min` : `${m} min`;
 }
+// Uhrzeit einer genommenen Einnahme nachträglich korrigieren (Heute und Tagebuch)
+function zeitKorrBinden(container, nachher) {
+  container.querySelectorAll("a.zeitkorr").forEach(a => a.onclick = async (ev) => {
+      ev.preventDefault();
+      const d = a.dataset, mehrere = d.geplant && Number(d.anzahl) > 1;
+      const ok = await frage(`<b>Wann genommen?</b><br>${d.name}${d.geplant ? ` (geplant ${uhr(d.geplant)} Uhr)` : ""}<br>
+        <input type="time" id="korrZeit" value="${d.zeit.slice(11, 16)}" style="margin-top:10px;font-size:20px">
+        ${mehrere ? `<label style="display:flex;gap:8px;align-items:center;margin-top:10px">
+          <input type="checkbox" id="korrAlle" checked style="width:22px;height:22px"> für alle ${d.anzahl} Medikamente von ${uhr(d.geplant)} Uhr</label>` : ""}
+        <div class="info" style="margin-top:8px">Die Essenszeiten richten sich danach.</div>`,
+        [{text: "Speichern", wert: true, klasse: "primaer"}, {text: "Abbrechen", wert: null}]);
+      if (ok !== true) return;
+      const um = $("korrZeit").value;
+      if (!um) return;
+      // Datum: das der bisherigen Zeit; liegt die neue Uhrzeit dann mehr als 12 Std. daneben, Tag davor/danach
+      const alt = new Date(d.zeit);
+      let neu = new Date(d.zeit.slice(0, 11) + um);
+      if (neu - alt > 12 * 3600e3) neu.setDate(neu.getDate() - 1);
+      if (alt - neu > 12 * 3600e3) neu.setDate(neu.getDate() + 1);
+      neu.setMinutes(neu.getMinutes() - neu.getTimezoneOffset());
+      try {
+        await api("POST", `api/einnahme/${d.eid}/zeit`, {zeit: neu.toISOString().slice(0, 16),
+          gruppe: mehrere && $("korrAlle") && $("korrAlle").checked});
+        await nachher();
+      } catch (e) { await frage(esc(e.message), [{text: "OK", wert: null}]); }
+  });
+}
+
 async function ladeTagebuch() {
-  const j = await api("GET", "api/tagebuch");
+  const von = new Date(); von.setDate(von.getDate() - tbTage + 1);
+  von.setMinutes(von.getMinutes() - von.getTimezoneOffset());
+  const j = await api("GET", `api/tagebuch?von=${von.toISOString().slice(0, 10)}`);
+  $("tbTitel").textContent = `Tagebuch – letzte ${tbTage} Tage`;
+  // Einnahmen je geplanter Zeit zusammenfassen
+  const gruppen = {};
+  for (const e of j.einnahmen) {
+    const k = e.geplant || ("z" + e.id);
+    (gruppen[k] = gruppen[k] || {zeit: e.geplant || e.zeitpunkt, geplant: e.geplant, liste: []}).liste.push(e);
+  }
   const el = $("tbListe");
   const posten = [
     ...j.eintraege.map(e => ({zeit: e.zeit, art: "eintrag", e})),
     ...j.schlaf.map(s => ({zeit: s.von, art: "schlaf", s})),
+    ...Object.values(gruppen).map(g => ({zeit: g.zeit, art: "einnahme", g})),
   ].sort((a, b) => b.zeit.localeCompare(a.zeit));
   if (!posten.length) { el.innerHTML = `<div class="leer">Noch keine Einträge.</div>`; return; }
   let tag = "";
@@ -1038,6 +1054,23 @@ async function ladeTagebuch() {
             <button data-schlaf-zu="${s.id}">Abbrechen</button></div>
         </div>`;
     }
+    if (x.art === "einnahme") {
+      const g = x.g, genommen = g.liste.filter(e => e.status === "genommen");
+      const zeile = e => {
+        const st = {genommen: "", ausgelassen: " <span class='abzeichen s-ausgelassen'>ausgelassen</span>",
+                    verpasst: " <span class='abzeichen s-verpasst'>verpasst</span>",
+                    offen: " <span class='abzeichen s-offen'>offen</span>"}[e.status] || "";
+        const zeit = e.status === "genommen" && e.zeitpunkt
+          ? ` <a href="#" class="zeitkorr" data-eid="${e.id}" data-zeit="${e.zeitpunkt}" data-geplant="${e.geplant || ""}"
+               data-name="${esc(e.name)}" data-anzahl="${genommen.length}">· ${uhr(e.zeitpunkt)} ✏️</a>` : "";
+        return `<div>${esc(menge(e.menge, e.einheit))} ${esc(e.name)}${zeit}${st}</div>`;
+      };
+      const farbe = genommen.length === g.liste.length ? "var(--on)"
+        : g.liste.some(e => e.status === "verpasst") ? "var(--off)" : "var(--warn)";
+      return kopf + `<div class="tb-eintrag"><span><span class="punkt" style="background:${farbe}"></span>
+        <b>💊 ${uhr(g.zeit)}</b> ${g.geplant ? "" : "<span class='info'>zusätzlich</span>"}
+        <div class="info" style="margin-left:18px">${g.liste.map(zeile).join("")}</div></span></div>`;
+    }
     const e = x.e;
     const farbe = {on: "var(--on)", off: "var(--off)", dyskinesie: "var(--dys)"}[e.zustand] || "var(--linie)";
     return kopf + `<div class="tb-eintrag"><span><span class="punkt" style="background:${farbe}"></span>
@@ -1045,6 +1078,7 @@ async function ladeTagebuch() {
       ${e.notiz ? `<div class="info">${esc(e.notiz)}</div>` : ""}</span>
       <button class="klein gefahr" data-loeschen="${e.id}">✕</button></div>`;
   }).join("");
+  zeitKorrBinden(el, ladeTagebuch);
   el.querySelectorAll("button[data-loeschen]").forEach(b => b.onclick = async () => {
     if (!await bestaetigen("Eintrag löschen?", "Löschen", true)) return;
     await api("DELETE", `api/tagebuch/${b.dataset.loeschen}`); ladeTagebuch();
@@ -1061,13 +1095,16 @@ async function ladeTagebuch() {
       await api("PUT", `api/schlaf/${b.dataset.schlafSpeichern}`,
                 {von: box.querySelector("[data-von]").value, bis: box.querySelector("[data-bis]").value});
       ladeTagebuch();
-    } catch (e) { alert(e.message); }
+    } catch (e) { await frage(esc(e.message), [{text: "OK", wert: null}]); }
   });
   el.querySelectorAll("[data-schlaf-loeschen]").forEach(b => b.onclick = async () => {
     if (!await bestaetigen("Schlafphase löschen?", "Löschen", true)) return;
     await api("DELETE", `api/schlaf/${b.dataset.schlafLoeschen}`); ladeTagebuch();
   });
 }
+
+let tbTage = 7;
+$("tbMehr").onclick = () => { tbTage += 7; ladeTagebuch(); };
 
 // ---------------- Medikamente ----------------
 let medDaten = [];
@@ -1107,7 +1144,7 @@ async function ladeMedikamente() {
     const neu = prompt(`Wie viele ${plural(m.einheit, 2)} ${m.name} sind noch da?`, zahl(m.vorrat));
     if (neu === null) return;
     try { await api("POST", `api/medikamente/${m.id}/vorrat`, {vorrat: neu}); ladeMedikamente(); }
-    catch (e) { alert(e.message); }
+    catch (e) { await frage(esc(e.message), [{text: "OK", wert: null}]); }
   });
   el.querySelectorAll("[data-bearbeiten]").forEach(b => b.onclick = () => medBearbeiten(b.dataset.bearbeiten));
   el.querySelectorAll("[data-mloeschen]").forEach(b => b.onclick = async () => {
@@ -1287,7 +1324,7 @@ async function ladeAerzte() {
     if (!antwort) return;
     b.disabled = true;
     try { await api("POST", `api/aerzte/${a.id}/karte`, {mitgenommen: antwort === "mit"}); ladeMedikamente(); }
-    catch (e) { alert(e.message); b.disabled = false; }
+    catch (e) { b.disabled = false; await frage(esc(e.message), [{text: "OK", wert: null}]); }
   });
   $("bestellListe").innerHTML = j.bestellungen.length ? `<div class="info"><b>Letzte Anforderungen</b><br>` +
     j.bestellungen.map(x => `${x.ok ? "✅" : "❌"} ${datumKurz(x.zeit)} ${x.zeit.slice(11, 16)} · ${esc(x.arzt || "?")} · ${x.art}: ${esc(x.medikamente.join(", "))}${x.ok ? "" : ` – ${esc(x.meldung)}`}`).join("<br>") + `</div>` : "";

@@ -494,8 +494,14 @@ def app_erstellen(d):
         bis = _tag(request.query.get("bis") or d.jetzt().date().isoformat(), "Bis")
         von = _tag(request.query.get("von") or (bis - timedelta(days=6)).isoformat(), "Von")
         von_t, bis_t = von.isoformat(), (bis + timedelta(days=1)).isoformat()
+        jetzt_t = d.text(d.jetzt())
+        einnahmen = [{k: e[k] for k in ("id", "geplant", "name", "menge", "einheit", "status",
+                                        "zeitpunkt", "quelle")}
+                     for e in d.db.einnahmen_zeitraum(pers, von_t, bis_t)
+                     if e["status"] != "offen" or (e["geplant"] or "") <= jetzt_t]
         return web.json_response({"eintraege": d.db.tagebuch(pers, von_t, bis_t),
                                   "schlaf": d.db.schlafphasen(pers, von_t, bis_t),
+                                  "einnahmen": einnahmen, "von": von.isoformat(),
                                   "zustaende": ZUSTAENDE})
 
     # --- Schlaf -----------------------------------------------------------

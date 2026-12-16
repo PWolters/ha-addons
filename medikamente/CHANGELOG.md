@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.32.0
+- **Tagebuch zeigt die Einnahmen:** je geplanter Zeit alle Medikamente mit tatsächlicher Uhrzeit bzw. „ausgelassen“/„verpasst“ (grün = alles genommen, orange = teilweise, rot = verpasst). Uhrzeit auch an Vortagen per ✏️ korrigierbar
+- „Ältere Tage anzeigen“ lädt jeweils eine Woche mehr
+- Restliche Systemmeldungen (alert) durch den eigenen Dialog ersetzt
+
 ## 1.31.0
 - **Uhrzeit nachträglich korrigieren:** In „Heute“ auf die Zeit hinter einer genommenen Einnahme tippen (· 09:40 ✏️) → richtige Uhrzeit eintragen, auf Wunsch für alle Medikamente derselben Einnahmezeit. Essensfenster und Sensoren richten sich danach; Ereignis `medikamente_zeit_korrigiert`
 - Alle Sicherheitsabfragen (Löschen, Drucken, wieder offen) nutzen jetzt den eigenen Dialog statt des Systemfensters

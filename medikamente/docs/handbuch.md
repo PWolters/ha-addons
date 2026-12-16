@@ -24,7 +24,7 @@ Beispieldaten.
 3. [Der Tag – Reiter „Heute“](#3-der-tag--reiter-heute)
 4. [Erinnerung und Eskalation](#4-erinnerung-und-eskalation)
 5. [Einnahme und Essen](#5-einnahme-und-essen)
-6. [Tagebuch: Beweglichkeit und Schlaf](#6-tagebuch-beweglichkeit-und-schlaf)
+6. [Tagebuch: Einnahmen, Beweglichkeit und Schlaf](#6-tagebuch-einnahmen-beweglichkeit-und-schlaf)
 7. [Medikamente und Vorrat](#7-medikamente-und-vorrat)
 8. [Ärzte und Rezepte](#8-ärzte-und-rezepte)
 9. [Der Einnahmeplan](#9-der-einnahmeplan)
@@ -305,7 +305,7 @@ Für eigene Dashboards gibt es den Sensor `sensor.medikamente_<person>_essen`
 
 ---
 
-## 6. Tagebuch: Beweglichkeit und Schlaf
+## 6. Tagebuch: Einnahmen, Beweglichkeit und Schlaf
 
 ### 6.1 Eintragen
 
@@ -333,8 +333,13 @@ antworten direkt in der Mitteilung. Während des Schlafs wird nicht gefragt.
 
 <img src="bilder/tagebuch.png" width="320" alt="Tagebuch">
 
-Der Reiter **Tagebuch** zeigt die letzten 7 Tage. **✕** löscht einen
-Eintrag, **✎** ändert Beginn und Ende einer Schlafphase.
+Der Reiter **Tagebuch** zeigt die letzten 7 Tage – **Einnahmen** (💊 mit
+geplanter Zeit, darunter jedes Medikament mit der tatsächlichen Uhrzeit bzw.
+„ausgelassen“/„verpasst“), Befinden und Schlaf. **Ältere Tage anzeigen**
+holt jeweils eine weitere Woche dazu.
+
+- Tippen auf die Uhrzeit einer Einnahme (✏️) korrigiert sie – auch an Vortagen.
+- **✕** löscht einen Eintrag, **✎** ändert Beginn und Ende einer Schlafphase.
 
 ---
 
