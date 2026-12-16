@@ -572,9 +572,17 @@ def app_erstellen(d):
             felder["aktiv"] = 1 if daten["aktiv"] else 0
         if felder["arzt_id"] and not d.db.arzt(felder["arzt_id"], pers):
             raise ValueError("Arzt nicht gefunden")
+        alt = d.db.medikament(mid, pers)
+        neuer_arzt = None
+        if "arzt_id" in felder and felder["arzt_id"] != alt["arzt_id"]:
+            # Anderer Arzt: eine offene Anforderung ging an den falschen – neu anfordern lassen
+            felder["angefordert_am"] = None
+            if felder["arzt_id"]:
+                a = d.db.arzt(felder["arzt_id"], pers)
+                neuer_arzt = {"id": a["id"], "name": a["name"], "war_angefordert": bool(alt["angefordert_am"])}
         d.db.medikament_speichern(pers, felder, mid)
         await d.sensoren(erzwingen=True)
-        return web.json_response({"ok": True})
+        return web.json_response({"ok": True, "neuer_arzt": neuer_arzt})
 
     @routes.delete("/api/medikamente/{mid}")
     async def medikament_loeschen(request):

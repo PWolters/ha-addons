@@ -370,7 +370,7 @@ class Datenbank:
         return zeilen
 
     def medikament_speichern(self, pers, daten, mid=None):
-        felder = {k: daten[k] for k in self.FELDER_MEDIKAMENT if k in daten}
+        felder = {k: daten[k] for k in self.FELDER_MEDIKAMENT + ("angefordert_am",) if k in daten}
         if mid:
             if felder:
                 zuweisung = ", ".join(f"{k} = ?" for k in felder)

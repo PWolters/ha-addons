@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.32.1
+- Verschreibenden Arzt eines Medikaments gewechselt: Eine offene Rezeptanforderung (📧) wird zurückgesetzt, weil sie an den falschen Arzt ging, und die App bietet gleich an, das Rezept beim neuen Arzt anzufordern (nur dieses Medikament vorausgewählt)
+
 ## 1.32.0
 - **Tagebuch zeigt die Einnahmen:** je geplanter Zeit alle Medikamente mit tatsächlicher Uhrzeit bzw. „ausgelassen“/„verpasst“ (grün = alles genommen, orange = teilweise, rot = verpasst). Uhrzeit auch an Vortagen per ✏️ korrigierbar
 - „Ältere Tage anzeigen“ lädt jeweils eine Woche mehr

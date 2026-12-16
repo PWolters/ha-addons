@@ -1385,12 +1385,12 @@ async function rezeptVorschau() {
     $("rpText").textContent = (v.hinweis ? `ℹ️ ${v.hinweis}\n\n` : "") + `An: ${v.an || "– keine E-Mail –"}${v.kopie ? `\nKopie an: ${v.kopie}` : ""}\nBetreff: ${v.betreff}\n\n${v.text}`;
   } catch (e) { $("rpText").textContent = e.message; }
 }
-function rezeptPanel(id) {
+function rezeptPanel(id, nurMid = null) {
   const a = aerzteDaten.find(x => x.id === id);
   rezeptFuer = id;
   $("rpTitel").textContent = `Rezept bei ${a.name} anfordern`;
   $("rpMeds").innerHTML = a.medikamente.map(m => `<label class="schalter"><input type="checkbox" value="${m.id}"
-    ${a.faellig.includes(m.id) ? "checked" : ""}> ${esc(m.name)} ${esc(m.staerke)}${m.angefordert_am ? ` <span class="info">(angefordert ${datumKurz(m.angefordert_am)})</span>` : ""}</label>`).join("");
+    ${(nurMid ? m.id === nurMid : a.faellig.includes(m.id)) ? "checked" : ""}> ${esc(m.name)} ${esc(m.staerke)}${m.angefordert_am ? ` <span class="info">(angefordert ${datumKurz(m.angefordert_am)})</span>` : ""}</label>`).join("");
   $("rpMeds").querySelectorAll("input").forEach(x => x.onchange = rezeptVorschau);
   $("rpMeldung").textContent = "";
   $("rezeptPanel").hidden = false; $("rezeptPanel").scrollIntoView({behavior: "smooth", block: "start"});
@@ -1467,6 +1467,12 @@ $("mSpeichern").onclick = async () => {
     else if (fotoEntfernen && id) await api("DELETE", `api/medikamente/${id}/foto`);
     melden("mMeldung", "Gespeichert"); medBearbeiten(null); await ladeMedikamente();
     if (!id) neuesMedikamentHinweis(mid, body.name);
+    // Verschreibender Arzt gewechselt → gleich beim neuen anfordern?
+    if (id && r.neuer_arzt && await bestaetigen(`<b>${esc(body.name)}</b> verschreibt jetzt <b>${esc(r.neuer_arzt.name)}</b>.` +
+        (r.neuer_arzt.war_angefordert ? "<br>Die bisherige Rezeptanforderung ging an den anderen Arzt." : "") +
+        "<br><br>Jetzt ein Rezept bei " + esc(r.neuer_arzt.name) + " anfordern?", "📧 Rezept anfordern")) {
+      rezeptPanel(r.neuer_arzt.id, Number(mid));
+    }
   } catch (e) { melden("mMeldung", e.message, true); }
 };
 
