@@ -1693,7 +1693,7 @@ class Dienst:
                 teile.append(f"PZN {codes[0]['pzn']}")
             stand = f"noch {zahl(m['vorrat'])} {einheit_plural(m['einheit'], m['vorrat'])}"
             if m.get("leer_am"):
-                stand += f", reicht bis ca. {datetime.strptime(m['leer_am'], '%Y-%m-%d').strftime('%d.%m.%Y')}"
+                stand += f", reicht voraussichtlich bis {datetime.strptime(m['leer_am'], '%Y-%m-%d').strftime('%d.%m.%Y')}"
             if m.get("aut_idem"):
                 teile.append("aut idem – bitte nicht austauschen")
             zeilen.append("• " + ", ".join(teile) + f" ({stand})")

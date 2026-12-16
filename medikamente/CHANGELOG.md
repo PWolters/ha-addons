@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.32.4
+- Rezeptmail: „reicht voraussichtlich bis 22.12.2026“ statt „reicht bis ca. …“
+
 ## 1.32.3
 - Rezeptmail per du: unterschrieben nur mit dem Vornamen (Name und Geburtsdatum stehen weiter im Betreff)
 
