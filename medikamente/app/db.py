@@ -197,6 +197,8 @@ class Datenbank:
                 self._con.execute(f"ALTER TABLE aerzte ADD COLUMN {spalte} TEXT NOT NULL DEFAULT ''")
         if "karte_noetig" not in spalten:   # gesetzlich versichert: Karte einmal im Quartal
             self._con.execute("ALTER TABLE aerzte ADD COLUMN karte_noetig INTEGER NOT NULL DEFAULT 1")
+        if "duzen" not in spalten:          # Mail per Du statt per Sie
+            self._con.execute("ALTER TABLE aerzte ADD COLUMN duzen INTEGER NOT NULL DEFAULT 0")
         spalten = {z["name"] for z in self._con.execute("PRAGMA table_info(einnahmen)")}
         if "soll" not in spalten:   # nach einer Mahlzeit verschobene Einnahmezeit (NULL = geplant)
             self._con.execute("ALTER TABLE einnahmen ADD COLUMN soll TEXT")
@@ -306,7 +308,7 @@ class Datenbank:
                          "arzt_id", "mindestbestand", "aut_idem")
     FELDER_ARZT = ("name", "praxis", "email", "telefon", "anrede", "hinweis",
                    "vertretung_name", "vertretung_email", "vertretung_telefon",
-                   "karte_am", "karte_noetig", "zone")
+                   "karte_am", "karte_noetig", "zone", "duzen")
 
     def karte_eingelesen(self, pers, aid, datum):
         self.ausfuehren("UPDATE aerzte SET karte_am = ? WHERE id = ? AND person_id = ?", datum, aid, pers)

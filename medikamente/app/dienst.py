@@ -1704,16 +1704,21 @@ class Dienst:
                           + f", ist bis {self._datum(urlaub['bis'])} im Urlaub; Sie sind als Vertretung "
                           "angegeben. Bitte stellen Sie mir für folgende Medikamente ein neues Rezept aus:\n\n")
         else:
-            anrede = arzt["anrede"].strip() or "Guten Tag"
-            einleitung = "bitte stellen Sie mir für folgende Medikamente ein neues Rezept aus:\n\n"
+            du = bool(arzt.get("duzen"))
+            anrede = arzt["anrede"].strip() or ("Hallo" if du else "Guten Tag")
+            einleitung = ("bitte stell mir für folgende Medikamente ein neues Rezept aus:\n\n" if du else
+                          "bitte stellen Sie mir für folgende Medikamente ein neues Rezept aus:\n\n")
             if urlaub["modus"] == "vorab":
-                einleitung = (f"da Ihre Praxis vom {self._datum(urlaub['von'])} bis {self._datum(urlaub['bis'])} "
-                              "geschlossen ist, bitte ich schon jetzt um ein neues Rezept, damit der Vorrat über "
-                              "diese Zeit reicht – für folgende Medikamente:\n\n")
+                einleitung = (f"da {'deine' if du else 'Ihre'} Praxis vom {self._datum(urlaub['von'])} bis "
+                              f"{self._datum(urlaub['bis'])} geschlossen ist, bitte ich schon jetzt um ein neues "
+                              "Rezept, damit der Vorrat über diese Zeit reicht – für folgende Medikamente:\n\n")
+        du = urlaub["modus"] != "im_urlaub" and bool(arzt.get("duzen"))
+        # Anrede wie eingetragen, nur das Satzzeichen am Ende setzt die App („Hallo Johannes!“ → „Hallo Johannes,“)
+        anrede = anrede.rstrip(" ,.;:!")
         text = (f"{anrede},\n\n" + einleitung
                 + "\n".join(zeilen) + "\n\n"
                 + (arzt["hinweis"].strip() + "\n\n" if (arzt.get("hinweis") or "").strip() else "")
-                + "Vielen Dank!\n\nMit freundlichen Grüßen\n"
+                + ("Danke dir!\n\nViele Grüße\n" if du else "Vielen Dank!\n\nMit freundlichen Grüßen\n")
                 + name + (f"\ngeb. {geb}" if geb else "")
                 + (f"\n{p['eigene_email']}" if p.get("eigene_email") else "")
                 + "\n\n–\nDiese Anforderung wurde von meiner Medikamenten-App (Home Assistant) "

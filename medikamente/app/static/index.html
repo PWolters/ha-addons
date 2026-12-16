@@ -335,6 +335,7 @@
         <label class="feld">Telefon <input type="tel" id="aTelefon"></label>
       </div>
       <label class="feld">Anrede in der Mail <input type="text" id="aAnrede" placeholder="leer = „Guten Tag“, z. B. „Liebes Praxisteam“"></label>
+      <label class="schalter"><input type="checkbox" id="aDuzen"> 👋 Wir duzen uns (Mail per „du“, z. B. „Hallo Johannes“)</label>
       <label class="feld">Zusatz in der Mail <input type="text" id="aHinweis" placeholder="z. B. „Bitte als E-Rezept auf die Karte.“"></label>
       <label class="schalter"><input type="checkbox" id="aKarteNoetig" checked> 💳 Versichertenkarte muss im Quartal eingelesen sein</label>
       <label class="feld">Karte zuletzt eingelesen <input type="date" id="aKarteAm"></label>
@@ -1336,6 +1337,7 @@ function arztBearbeiten(id) {
   $("aAnrede").value = a.anrede || ""; $("aHinweis").value = a.hinweis || "";
   $("aVName").value = a.vertretung_name || ""; $("aVEmail").value = a.vertretung_email || "";
   $("aVTelefon").value = a.vertretung_telefon || "";
+  $("aDuzen").checked = !!a.duzen;
   $("aKarteNoetig").checked = a.id ? !!a.karte_noetig : true; $("aKarteAm").value = a.karte_am || "";
   $("aZone").innerHTML = `<option value="">– keine (Karte von Hand vermerken) –</option>` +
     zonenDaten.map(z => `<option value="${esc(z.id)}">${esc(z.name)}</option>`).join("");
@@ -1367,7 +1369,7 @@ $("aSpeichern").onclick = async () => {
                 telefon: $("aTelefon").value, anrede: $("aAnrede").value, hinweis: $("aHinweis").value,
                 vertretung_name: $("aVName").value, vertretung_email: $("aVEmail").value.trim(),
                 vertretung_telefon: $("aVTelefon").value,
-                karte_noetig: $("aKarteNoetig").checked, karte_am: $("aKarteAm").value, zone: $("aZone").value,
+                duzen: $("aDuzen").checked, karte_noetig: $("aKarteNoetig").checked, karte_am: $("aKarteAm").value, zone: $("aZone").value,
                 urlaub: [...$("aUrlaube").querySelectorAll(".urlaubZeile")].map(z => ({
                   von: z.querySelector(".uVon").value, bis: z.querySelector(".uBis").value}))};
   try {

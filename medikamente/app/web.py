@@ -170,6 +170,7 @@ def _arzt_daten(daten):
             "vertretung_email": _mail_pruefen(daten.get("vertretung_email")),
             "vertretung_telefon": str(daten.get("vertretung_telefon") or "").strip()[:40],
             "karte_noetig": 1 if daten.get("karte_noetig", True) else 0,
+            "duzen": 1 if daten.get("duzen") else 0,
             "zone": str(daten.get("zone") or "").strip() if str(daten.get("zone") or "").startswith("zone.") else "",
             "karte_am": _datum_pruefen(daten.get("karte_am"), "Karte eingelesen am")}
 
