@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.32.3
+- Rezeptmail per du: unterschrieben nur mit dem Vornamen (Name und Geburtsdatum stehen weiter im Betreff)
+
 ## 1.32.2
 - Ärzte: neuer Schalter **„Wir duzen uns“** – die Rezeptmail ist dann durchgehend per du („bitte stell mir …“, „Danke dir! Viele Grüße“, bei Praxisurlaub „deine Praxis“). Mails an die Urlaubsvertretung bleiben per Sie
 - Anrede: Satzzeichen am Ende setzt jetzt die App – aus „Hallo Johannes!“ wird nicht mehr „Hallo Johannes!,“

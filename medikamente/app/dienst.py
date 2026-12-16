@@ -1719,8 +1719,9 @@ class Dienst:
                 + "\n".join(zeilen) + "\n\n"
                 + (arzt["hinweis"].strip() + "\n\n" if (arzt.get("hinweis") or "").strip() else "")
                 + ("Danke dir!\n\nViele Grüße\n" if du else "Vielen Dank!\n\nMit freundlichen Grüßen\n")
-                + name + (f"\ngeb. {geb}" if geb else "")
-                + (f"\n{p['eigene_email']}" if p.get("eigene_email") else "")
+                # per du nur der Vorname – Name und Geburtsdatum stehen ohnehin im Betreff
+                + (p["name"] if du else name + (f"\ngeb. {geb}" if geb else "")
+                   + (f"\n{p['eigene_email']}" if p.get("eigene_email") else ""))
                 + "\n\n–\nDiese Anforderung wurde von meiner Medikamenten-App (Home Assistant) "
                   "aus dem aktuellen Vorrat erstellt.")
         return betreff, text
