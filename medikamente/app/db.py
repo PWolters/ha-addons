@@ -241,6 +241,11 @@ class Datenbank:
             self._con.execute("ALTER TABLE aerzte ADD COLUMN duzen INTEGER NOT NULL DEFAULT 0")
         if "adresse" not in spalten:        # Praxisadresse (Vorschlag für Termine)
             self._con.execute("ALTER TABLE aerzte ADD COLUMN adresse TEXT NOT NULL DEFAULT ''")
+        spalten = {z["name"] for z in self._con.execute("PRAGMA table_info(arzttermine)")}
+        if "serie" not in spalten:          # regelmäßige Termine (Physio …): gemeinsame Kennung
+            self._con.execute("ALTER TABLE arzttermine ADD COLUMN serie TEXT NOT NULL DEFAULT ''")
+            self._con.execute("ALTER TABLE arzttermine ADD COLUMN serie_nr INTEGER NOT NULL DEFAULT 0")
+            self._con.execute("ALTER TABLE arzttermine ADD COLUMN serie_anzahl INTEGER NOT NULL DEFAULT 0")
         spalten = {z["name"] for z in self._con.execute("PRAGMA table_info(einnahmen)")}
         if "soll" not in spalten:   # nach einer Mahlzeit verschobene Einnahmezeit (NULL = geplant)
             self._con.execute("ALTER TABLE einnahmen ADD COLUMN soll TEXT")
@@ -570,7 +575,8 @@ class Datenbank:
 
     # --- Arzttermine -------------------------------------------------------
 
-    FELDER_TERMIN = ("arzt_id", "titel", "beginn", "dauer", "ort", "notiz", "nuechtern", "plan_mit")
+    FELDER_TERMIN = ("arzt_id", "titel", "beginn", "dauer", "ort", "notiz", "nuechtern", "plan_mit",
+                     "serie", "serie_nr", "serie_anzahl")
 
     def arzttermine(self, pers, ab=None, bis=None):
         return self.alle("SELECT t.*, a.name AS arzt_name, a.praxis AS arzt_praxis, a.telefon AS arzt_telefon, "
@@ -594,8 +600,29 @@ class Datenbank:
         return self.ausfuehren(f"INSERT INTO arzttermine (person_id, angelegt, {spalten}) VALUES (?, ?, "
                                + ", ".join("?" * len(felder)) + ")", pers, jetzt, *felder.values())
 
-    def arzttermin_loeschen(self, pers, tid):
-        return self.ausfuehren("DELETE FROM arzttermine WHERE id = ? AND person_id = ?", tid, pers)
+    def arzttermin_loeschen(self, pers, tid, folgende=False):
+        """Einen Termin löschen – oder ihn und alle folgenden seiner Serie."""
+        t = self.arzttermin(pers, tid)
+        if not t:
+            return 0
+        if folgende and t["serie"]:
+            n = self.ausfuehren("DELETE FROM arzttermine WHERE person_id = ? AND serie = ? AND beginn >= ?",
+                                pers, t["serie"], t["beginn"])
+        else:
+            n = self.ausfuehren("DELETE FROM arzttermine WHERE id = ? AND person_id = ?", tid, pers)
+        if t["serie"]:
+            self._serie_nummerieren(pers, t["serie"])
+        return n
+
+    def _serie_nummerieren(self, pers, serie):
+        """Nach Löschen/Ergänzen: „Termin 3 von 10“ wieder stimmig machen."""
+        liste = self.alle("SELECT id FROM arzttermine WHERE person_id = ? AND serie = ? ORDER BY beginn", pers, serie)
+        for nr, t in enumerate(liste, 1):
+            self.ausfuehren("UPDATE arzttermine SET serie_nr = ?, serie_anzahl = ? WHERE id = ?", nr, len(liste), t["id"])
+
+    def serie_folgende(self, pers, serie, ab):
+        return self.alle("SELECT * FROM arzttermine WHERE person_id = ? AND serie = ? AND beginn >= ? ORDER BY beginn",
+                         pers, serie, ab)
 
     # --- Dokumente (Unterlagen) -------------------------------------------
 

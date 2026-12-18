@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.35.0
+- **🔁 Regelmäßige Termine** (Physio, Ergo …): jede Woche, alle 2/4 Wochen oder monatlich, bei wöchentlich mehrere Wochentage (z. B. Mo + Do), Anzahl laut Verordnung – mit Vorschau aller Daten. Jeder Termin einzeln („Physiotherapie (3/10)“), ändern für einen oder alle folgenden, löschen „Nur diesen“ / „Diesen und alle folgenden“; beim letzten Termin Hinweis auf neue Verordnung
+
 ## 1.34.1
 - Ärzte: neues Feld **Adresse**. Beim Termin wird sie als Ort übernommen; ein Termin ohne Ort zeigt sie trotzdem an. Hat ein Arzt noch keine Adresse, merkt sich die App den Ort des ersten Termins bei ihm
 

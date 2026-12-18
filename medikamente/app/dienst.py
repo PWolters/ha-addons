@@ -1597,12 +1597,43 @@ class Dienst:
             hinweise.append("📄 Medikationsplan mitnehmen")
         if t.get("notiz"):
             hinweise.append(f"📝 {t['notiz']}")
+        if t.get("serie") and t.get("serie_anzahl", 0) > 1 and t.get("serie_nr") == t.get("serie_anzahl"):
+            hinweise.append("🔁 Letzter Termin der Serie – an eine neue Verordnung denken")
         return hinweise
 
     @staticmethod
     def termin_wer(t):
         teile = [x for x in (t.get("arzt_name"), t.get("titel")) if x]
-        return " – ".join(teile) or "Arzttermin"
+        wer = " – ".join(teile) or "Arzttermin"
+        if t.get("serie") and t.get("serie_anzahl", 0) > 1:
+            wer += f" ({t['serie_nr']}/{t['serie_anzahl']})"
+        return wer
+
+    @staticmethod
+    def serie_zeiten(beginn, art, intervall=1, tage=None, anzahl=1):
+        """Zeitpunkte einer Terminserie.
+
+        art „woche“: an den Wochentagen ``tage`` (0 = Mo) jede ``intervall``-te Woche,
+        art „monat“: jeden Monat am selben Tag (bei kürzeren Monaten am letzten Tag).
+        """
+        anzahl = max(1, min(int(anzahl), 104))
+        zeiten = []
+        if art == "monat":
+            for i in range(anzahl):
+                monat = beginn.month - 1 + i
+                jahr, monat = beginn.year + monat // 12, monat % 12 + 1
+                letzter = (datetime(jahr + (monat == 12), monat % 12 + 1, 1) - timedelta(days=1)).day
+                zeiten.append(beginn.replace(year=jahr, month=monat, day=min(beginn.day, letzter)))
+            return zeiten
+        tage = sorted({int(x) for x in (tage or [beginn.weekday()]) if 0 <= int(x) <= 6}) or [beginn.weekday()]
+        intervall = max(1, min(int(intervall), 8))
+        montag = beginn.date() - timedelta(days=beginn.weekday())
+        tag = beginn.date()
+        while len(zeiten) < anzahl and tag < beginn.date() + timedelta(days=3 * 366):
+            if tag.weekday() in tage and ((tag - montag).days // 7) % intervall == 0:
+                zeiten.append(beginn.replace(year=tag.year, month=tag.month, day=tag.day))
+            tag += timedelta(days=1)
+        return zeiten
 
     async def _arzttermine_pruefen(self, p, jetzt):
         """Erinnerung am Vorabend und kurz vorher (Zeiten in den Einstellungen)."""

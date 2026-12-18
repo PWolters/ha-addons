@@ -593,6 +593,15 @@ Sie nennt alles, was man mitnehmen sollte:
 - 💊 **Rezepte**, die bei diesem Arzt ohnehin bald fällig sind – gleich mitnehmen
 - 📄 Medikationsplan, 🍽️ nüchtern, Ort und Notiz
 
+**🔁 Regelmäßige Termine** (Physiotherapie, Ergotherapie …): beim Eintragen
+„Wiederholen“ wählen – jede Woche, alle 2 oder 4 Wochen oder jeden Monat –,
+bei wöchentlich die Wochentage ankreuzen (z. B. Mo und Do) und die **Anzahl**
+laut Verordnung eintragen. Die App zeigt vorab alle Daten und legt jeden Termin
+einzeln an („Physiotherapie (3/10)“). Ändern geht für einen Termin oder – mit
+Haken – für alle folgenden (Uhrzeit, Ort, Notiz); beim Löschen fragt sie
+„Nur diesen“ oder „Diesen und alle folgenden“. Beim letzten Termin der Serie
+erinnert sie an eine neue Verordnung.
+
 Termine der nächsten 7 Tage stehen auch in **Heute**. **📅 In Kalender**
 übernimmt einen Termin in den Kalender des Handys, **📞 Anrufen** wählt die
 Praxis. Im **Ärztehaus** (mehrere Ärzte in einer Zone) entscheidet ein Termin

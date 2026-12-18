@@ -1028,31 +1028,59 @@ def app_erstellen(d):
     @routes.post("/api/arzttermine")
     async def arzttermin_neu(request):
         pers = person(request)
-        daten = _termin_pruefen(pers, await request.json())
+        eingabe = await request.json()
+        daten = _termin_pruefen(pers, eingabe)
         _adresse_merken(pers, daten)
-        tid = d.db.arzttermin_speichern(pers, daten, d.text(d.jetzt()))
+        w = eingabe.get("wiederholen") or {}
+        jetzt_t = d.text(d.jetzt())
+        if w.get("art") in ("woche", "monat") and int(w.get("anzahl") or 1) > 1:
+            zeiten = d.serie_zeiten(datetime.strptime(daten["beginn"], "%Y-%m-%dT%H:%M"), w["art"],
+                                    w.get("intervall") or 1, w.get("tage"), w.get("anzahl"))
+            serie = uuid.uuid4().hex[:12]
+            ids = [d.db.arzttermin_speichern(pers, {**daten, "beginn": z.strftime("%Y-%m-%dT%H:%M"), "serie": serie,
+                                                    "serie_nr": nr, "serie_anzahl": len(zeiten)}, jetzt_t)
+                   for nr, z in enumerate(zeiten, 1)]
+            await d.sensoren(erzwingen=True)
+            return web.json_response({"ok": True, "id": ids[0], "anzahl": len(ids),
+                                      "letzter": zeiten[-1].strftime("%Y-%m-%dT%H:%M")})
+        tid = d.db.arzttermin_speichern(pers, daten, jetzt_t)
         await d.sensoren(erzwingen=True)
-        return web.json_response({"ok": True, "id": tid})
+        return web.json_response({"ok": True, "id": tid, "anzahl": 1})
 
     @routes.put("/api/arzttermine/{tid}")
     async def arzttermin_aendern(request):
         pers = person(request)
         tid = int(request.match_info["tid"])
-        if not d.db.arzttermin(pers, tid):
+        alt = d.db.arzttermin(pers, tid)
+        if not alt:
             raise ValueError("Termin nicht gefunden")
-        daten = _termin_pruefen(pers, await request.json())
+        eingabe = await request.json()
+        daten = _termin_pruefen(pers, eingabe)
         _adresse_merken(pers, daten)
-        d.db.arzttermin_speichern(pers, daten, d.text(d.jetzt()), tid)
+        jetzt_t = d.text(d.jetzt())
+        anzahl = 1
+        if eingabe.get("folgende") and alt["serie"]:
+            # Für die folgenden Termine alles übernehmen – nur das Datum bleibt, die Uhrzeit wandert mit
+            uhrzeit = daten["beginn"][11:16]
+            for t in d.db.serie_folgende(pers, alt["serie"], alt["beginn"]):
+                if t["id"] != tid:
+                    d.db.arzttermin_speichern(pers, {**daten, "beginn": t["beginn"][:11] + uhrzeit}, jetzt_t, t["id"])
+                    anzahl += 1
+        d.db.arzttermin_speichern(pers, daten, jetzt_t, tid)
+        if alt["serie"]:
+            d.db._serie_nummerieren(pers, alt["serie"])
         await d.sensoren(erzwingen=True)
-        return web.json_response({"ok": True})
+        return web.json_response({"ok": True, "anzahl": anzahl})
 
     @routes.delete("/api/arzttermine/{tid}")
     async def arzttermin_loeschen(request):
         pers = person(request)
-        if not d.db.arzttermin_loeschen(pers, int(request.match_info["tid"])):
+        n = d.db.arzttermin_loeschen(pers, int(request.match_info["tid"]),
+                                     request.query.get("folgende") == "1")
+        if not n:
             raise ValueError("Termin nicht gefunden")
         await d.sensoren(erzwingen=True)
-        return web.json_response({"ok": True})
+        return web.json_response({"ok": True, "anzahl": n})
 
     @routes.get("/api/arzttermine/{tid}/kalender.ics")
     async def arzttermin_ics(request):

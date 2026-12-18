@@ -631,6 +631,22 @@
         <label class="feld">Notiz <input type="text" id="atNotiz" maxlength="500" placeholder="z. B. Überweisung mitbringen, Fragen zu …"></label>
         <label class="schalter"><input type="checkbox" id="atPlan" checked> 📄 Medikationsplan mitnehmen (Hinweis)</label>
         <label class="schalter"><input type="checkbox" id="atNuechtern"> 🍽️ Nüchtern erscheinen</label>
+        <div id="atWdhBox">
+          <label class="feld">🔁 Wiederholen
+            <select id="atWdh">
+              <option value="">nein – einzelner Termin</option>
+              <option value="woche:1">jede Woche</option>
+              <option value="woche:2">alle 2 Wochen</option>
+              <option value="woche:4">alle 4 Wochen</option>
+              <option value="monat:1">jeden Monat (gleicher Tag)</option>
+            </select></label>
+          <div id="atWdhDetails" hidden>
+            <div id="atTage" class="reihe" style="flex-wrap:wrap;gap:6px;margin:4px 0 8px"></div>
+            <label class="feld">Anzahl Termine (z. B. laut Verordnung) <input type="number" id="atAnzahl" min="2" max="104" value="6"></label>
+            <div class="info" id="atWdhInfo"></div>
+          </div>
+        </div>
+        <label class="schalter" id="atFolgendeBox" hidden><input type="checkbox" id="atFolgende"> Änderung auch für alle folgenden Termine dieser Serie (Uhrzeit, Ort, Notiz …)</label>
         <div class="reihe" style="margin-top:10px">
           <button class="primaer" id="atSpeichern">Speichern</button>
           <button id="atAbbrechen">Abbrechen</button>
@@ -2182,8 +2198,17 @@ async function ladeArzttermine() {
     atFormular(atDaten.kommend.find(t => t.id === Number(b.dataset.atBearbeiten))));
   $("atListe").querySelectorAll("[data-at-loeschen]").forEach(b => b.onclick = async () => {
     const t = atDaten.kommend.find(x => x.id === Number(b.dataset.atLoeschen));
-    if (!await bestaetigen(`Termin <b>${esc(t.wer)}</b> am ${terminWann(t.beginn)} löschen?`, "Löschen", true)) return;
-    try { await api("DELETE", `api/arzttermine/${t.id}`); ladeArzttermine(); } catch (e) { melden("atMeldung", e.message, true); }
+    let folgende = false;
+    if (t.serie && t.serie_nr < t.serie_anzahl) {
+      const w = await frage(`Termin <b>${esc(t.wer)}</b> am ${terminWann(t.beginn)} löschen?`,
+        [{text: "Nur diesen", wert: "einer", klasse: "gefahr"},
+         {text: `Diesen und alle folgenden (${t.serie_anzahl - t.serie_nr + 1})`, wert: "folgende", klasse: "gefahr"},
+         {text: "Abbrechen", wert: null}]);
+      if (!w) return;
+      folgende = w === "folgende";
+    } else if (!await bestaetigen(`Termin <b>${esc(t.wer)}</b> am ${terminWann(t.beginn)} löschen?`, "Löschen", true)) return;
+    try { await api("DELETE", `api/arzttermine/${t.id}${folgende ? "?folgende=1" : ""}`); ladeArzttermine(); }
+    catch (e) { melden("atMeldung", e.message, true); }
   });
   $("atListe").querySelectorAll("[data-at-ics]").forEach(b => b.onclick = () => terminInKalender(Number(b.dataset.atIcs)));
 }
@@ -2200,8 +2225,54 @@ async function terminInKalender(tid) {
     document.body.appendChild(a); a.click(); a.remove();
   } catch (e) { melden("atMeldung", e.message, true); }
 }
+// Serie: Vorschau der Termine wie auf dem Server (woche: Wochentage/Intervall, monat: gleicher Tag)
+function atSerieZeiten() {
+  const [art, iv] = ($("atWdh").value || ":").split(":"), anzahl = Math.max(1, Math.min(104, Number($("atAnzahl").value) || 1));
+  const start = new Date($("atBeginn").value);
+  if (!art || isNaN(start)) return [];
+  const z = [];
+  if (art === "monat") {
+    for (let i = 0; i < anzahl; i++) {
+      const d = new Date(start.getFullYear(), start.getMonth() + i, 1, start.getHours(), start.getMinutes());
+      const letzter = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      d.setDate(Math.min(start.getDate(), letzter)); z.push(d);
+    }
+    return z;
+  }
+  let tage = [...document.querySelectorAll("#atTage input:checked")].map(c => Number(c.value));
+  if (!tage.length) tage = [(start.getDay() + 6) % 7];
+  const montag = new Date(start); montag.setDate(start.getDate() - (start.getDay() + 6) % 7); montag.setHours(0, 0, 0, 0);
+  const d = new Date(start);
+  for (let i = 0; z.length < anzahl && i < 1100; i++) {
+    const wochen = Math.floor(Math.round((new Date(d.toDateString()) - montag) / 864e5) / 7);
+    if (tage.includes((d.getDay() + 6) % 7) && wochen % Number(iv) === 0) z.push(new Date(d));
+    d.setDate(d.getDate() + 1);
+  }
+  return z;
+}
+function atWdhZeigen() {
+  const art = ($("atWdh").value || "").split(":")[0];
+  $("atWdhDetails").hidden = !art;
+  $("atTage").hidden = art !== "woche";
+  if (art === "woche" && !$("atTage").innerHTML) {
+    const wt = (new Date($("atBeginn").value).getDay() + 6) % 7;
+    $("atTage").innerHTML = WT.map((t, i) => `<label class="schalter" style="margin:0"><input type="checkbox" value="${i}"${i === wt ? " checked" : ""}> ${t}</label>`).join("");
+    $("atTage").querySelectorAll("input").forEach(c => c.onchange = atWdhZeigen);
+  }
+  const z = atSerieZeiten();
+  $("atWdhInfo").textContent = z.length > 1 ? `${z.length} Termine: ${z.slice(0, 4).map(d =>
+    `${WT[(d.getDay() + 6) % 7]} ${d.toLocaleDateString("de-DE", {day: "2-digit", month: "2-digit"})}`).join(", ")}${z.length > 4 ? " …" : ""} – letzter am ${z[z.length - 1].toLocaleDateString("de-DE", {day: "2-digit", month: "2-digit", year: "numeric"})}` : "";
+}
+$("atWdh").onchange = () => { $("atTage").innerHTML = ""; atWdhZeigen(); };
+$("atAnzahl").oninput = atWdhZeigen;
+$("atBeginn").addEventListener("change", () => { if ($("atWdh").value) { $("atTage").innerHTML = ""; atWdhZeigen(); } });
+
 function atFormular(t) {
   $("atId").value = t ? t.id : "";
+  $("atWdh").value = ""; $("atTage").innerHTML = ""; $("atAnzahl").value = 6; atWdhZeigen();
+  $("atWdhBox").hidden = !!t;
+  $("atFolgendeBox").hidden = !(t && t.serie && t.serie_nr < t.serie_anzahl);
+  $("atFolgende").checked = false;
   $("atFormTitel").textContent = t ? "Termin ändern" : "Termin eintragen";
   $("atArzt").value = t && t.arzt_id ? t.arzt_id : "";
   $("atTitel").value = t ? t.titel : "";
@@ -2230,10 +2301,15 @@ $("atSpeichern").onclick = async () => {
   const body = {arzt_id: $("atArzt").value || null, titel: $("atTitel").value.trim(), beginn: $("atBeginn").value,
                 dauer: $("atDauer").value, ort: $("atOrt").value.trim(), notiz: $("atNotiz").value.trim(),
                 plan_mit: $("atPlan").checked, nuechtern: $("atNuechtern").checked};
+  const [art, iv] = ($("atWdh").value || ":").split(":");
+  if (!id && art) body.wiederholen = {art, intervall: Number(iv), anzahl: Number($("atAnzahl").value),
+    tage: [...document.querySelectorAll("#atTage input:checked")].map(c => Number(c.value))};
+  if (id) body.folgende = $("atFolgende").checked;
   try {
-    await api(id ? "PUT" : "POST", id ? `api/arzttermine/${id}` : "api/arzttermine", body);
+    const r = await api(id ? "PUT" : "POST", id ? `api/arzttermine/${id}` : "api/arzttermine", body);
     $("atFormular").hidden = true;
-    melden("atMeldung", "Gespeichert");
+    melden("atMeldung", r.anzahl > 1 ? (id ? `${r.anzahl} Termine geändert`
+      : `${r.anzahl} Termine eingetragen – der letzte am ${new Date(r.letzter).toLocaleDateString("de-DE", {day: "2-digit", month: "2-digit", year: "numeric"})}`) : "Gespeichert");
     await ladeArzttermine();
   } catch (e) { melden("atFormMeldung", e.message, true); }
 };
