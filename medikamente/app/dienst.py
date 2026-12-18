@@ -1578,8 +1578,9 @@ class Dienst:
         """Was zum Termin wichtig ist: Ort, Notiz, nüchtern, Karte, Plan, fällige Rezepte."""
         heute = heute or self.jetzt().date()
         hinweise = []
-        if t.get("ort"):
-            hinweise.append(f"📍 {t['ort']}")
+        ort = t.get("ort") or t.get("arzt_adresse")
+        if ort:
+            hinweise.append(f"📍 {ort}")
         if t.get("nuechtern"):
             hinweise.append("🍽️ Nüchtern erscheinen")
         if t.get("arzt_id"):

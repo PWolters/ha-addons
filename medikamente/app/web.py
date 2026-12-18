@@ -165,6 +165,7 @@ def _arzt_daten(daten):
         raise ValueError(f"Ungültige E-Mail-Adresse: {email}")
     return {"name": name[:80], "praxis": str(daten.get("praxis") or "").strip()[:80], "email": email[:120],
             "telefon": str(daten.get("telefon") or "").strip()[:40],
+            "adresse": str(daten.get("adresse") or "").strip()[:150],
             "anrede": str(daten.get("anrede") or "").strip()[:80],
             "hinweis": str(daten.get("hinweis") or "").strip()[:300],
             "vertretung_name": str(daten.get("vertretung_name") or "").strip()[:80],
@@ -1002,21 +1003,34 @@ def app_erstellen(d):
         tage = min(3650, max(0, int(request.query.get("vergangene_tage", "90"))))
         kommend = [_termin_daten(p, t) for t in d.db.arzttermine(pers, heute)]
         vorbei = d.db.arzttermine(pers, (jetzt - timedelta(days=tage)).strftime("%Y-%m-%d"), heute)
-        # Ort je Arzt vom letzten Termin vorschlagen
+        # Ort je Arzt: Praxisadresse aus dem Ärzte-Stamm, sonst vom letzten Termin
         orte = {}
         for t in d.db.arzttermine(pers):
             if t["arzt_id"] and t["ort"]:
                 orte[t["arzt_id"]] = t["ort"]
+        for a in d.db.aerzte(pers):
+            if a.get("adresse"):
+                orte[a["id"]] = a["adresse"]
         return web.json_response({
             "ok": True, "kommend": kommend, "vorbei": list(reversed(vorbei)), "orte": orte,
             "aerzte": [{"id": a["id"], "name": a["name"], "praxis": a["praxis"]} for a in d.db.aerzte(pers)],
             "erinnerung": {"vorabend": p.get("termin_vorabend") if p.get("termin_vorabend_aktiv", True) else "",
                            "vorher": p.get("termin_vorher_minuten")}})
 
+    def _adresse_merken(pers, daten):
+        """Hat der Arzt noch keine Adresse, wird der Ort des Termins seine Praxisadresse."""
+        if daten["arzt_id"] and daten["ort"]:
+            a = d.db.arzt(daten["arzt_id"], pers)
+            if a and not (a.get("adresse") or "").strip():
+                d.db.ausfuehren("UPDATE aerzte SET adresse = ? WHERE id = ? AND person_id = ?",
+                                daten["ort"], a["id"], pers)
+
     @routes.post("/api/arzttermine")
     async def arzttermin_neu(request):
         pers = person(request)
-        tid = d.db.arzttermin_speichern(pers, _termin_pruefen(pers, await request.json()), d.text(d.jetzt()))
+        daten = _termin_pruefen(pers, await request.json())
+        _adresse_merken(pers, daten)
+        tid = d.db.arzttermin_speichern(pers, daten, d.text(d.jetzt()))
         await d.sensoren(erzwingen=True)
         return web.json_response({"ok": True, "id": tid})
 
@@ -1026,7 +1040,9 @@ def app_erstellen(d):
         tid = int(request.match_info["tid"])
         if not d.db.arzttermin(pers, tid):
             raise ValueError("Termin nicht gefunden")
-        d.db.arzttermin_speichern(pers, _termin_pruefen(pers, await request.json()), d.text(d.jetzt()), tid)
+        daten = _termin_pruefen(pers, await request.json())
+        _adresse_merken(pers, daten)
+        d.db.arzttermin_speichern(pers, daten, d.text(d.jetzt()), tid)
         await d.sensoren(erzwingen=True)
         return web.json_response({"ok": True})
 

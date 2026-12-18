@@ -581,8 +581,9 @@ direkt der Medikationsplan.
 
 Im Reiter **🩺 Arzt** oben: **➕ Termin eintragen** – Arzt aus dem Ärzte-Stamm
 (oder ohne, z. B. „MRT“), Was, Wann, Dauer, Wo, Notiz; dazu die Haken
-**📄 Medikationsplan mitnehmen** und **🍽️ Nüchtern erscheinen**. Den Ort schlägt
-die App vom letzten Termin beim selben Arzt vor.
+**📄 Medikationsplan mitnehmen** und **🍽️ Nüchtern erscheinen**. Den Ort übernimmt
+die App aus der **Adresse** beim Arzt (Ärzte & Rezepte); fehlt sie, merkt sie
+sich den Ort des ersten Termins als Praxisadresse.
 
 Die Erinnerung kommt **am Vorabend** (Standard 19:00) und **kurz vorher**
 (Standard 90 Minuten) – einstellbar unter **Einstellen → Vorrat & Tagebuch**.

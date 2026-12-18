@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.34.1
+- Ärzte: neues Feld **Adresse**. Beim Termin wird sie als Ort übernommen; ein Termin ohne Ort zeigt sie trotzdem an. Hat ein Arzt noch keine Adresse, merkt sich die App den Ort des ersten Termins bei ihm
+
 ## 1.34.0
 - **🩺 Arzttermine:** eintragen mit Arzt aus dem Stamm (oder frei, z. B. „MRT“), Ort, Notiz, „nüchtern“ und „Medikationsplan mitnehmen“. Erinnerung am Vorabend (19:00) und vorher (90 Min.) – einstellbar – mit allem, was mit muss: Versichertenkarte, wenn im Quartal noch nicht eingelesen, Rezepte, die bei diesem Arzt ohnehin fällig sind, Medikationsplan
 - Termine der nächsten 7 Tage in **Heute**; „📅 In Kalender“ (Kalenderdatei), „📞 Anrufen“; Ort-Vorschlag vom letzten Termin beim selben Arzt
