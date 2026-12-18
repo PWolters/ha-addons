@@ -18,7 +18,7 @@ import re
 import shutil
 import tempfile
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from aiohttp import web
 
@@ -418,6 +418,8 @@ def app_erstellen(d):
                          "soll": max((z.get("soll") or geplant for z in zeilen), default=geplant),
                          "medikamente": d._medikamentliste(zeilen) if zeilen else []},
             "tagebuch": d.db.tagebuch(pers, tag, tag + "T99"),
+            "arzttermine": [_termin_daten(p, t) for t in d.db.arzttermine(
+                pers, d.text(jetzt)[:16], (jetzt + timedelta(days=7)).strftime("%Y-%m-%d"))][:3],
             "schlaf": d.db.schlaf_offen(pers),
             "zustaende": ZUSTAENDE,
             "medikamente": [{"id": m["id"], "name": m["name"], "staerke": m["staerke"],
@@ -963,6 +965,106 @@ def app_erstellen(d):
         if not os.path.exists(pfad):
             raise web.HTTPNotFound()
         return web.FileResponse(pfad)
+
+    # --- Arzttermine -----------------------------------------------------------
+
+    def _termin_daten(p, t):
+        return {**t, "wer": d.termin_wer(t), "hinweise": d.termin_hinweise(p, t)}
+
+    def _termin_pruefen(pers, daten):
+        beginn = str(daten.get("beginn") or "").strip()[:16]
+        try:
+            beginn = datetime.strptime(beginn, "%Y-%m-%dT%H:%M").strftime("%Y-%m-%dT%H:%M")
+        except ValueError:
+            raise ValueError("Bitte Datum und Uhrzeit angeben") from None
+        arzt_id = int(daten["arzt_id"]) if daten.get("arzt_id") else None
+        if arzt_id and not d.db.arzt(arzt_id, pers):
+            raise ValueError("Arzt nicht gefunden")
+        titel = str(daten.get("titel") or "").strip()[:80]
+        if not arzt_id and not titel:
+            raise ValueError("Bitte einen Arzt wählen oder einen Titel eintragen")
+        try:
+            dauer = min(600, max(5, int(daten.get("dauer") or 30)))
+        except (TypeError, ValueError):
+            raise ValueError("Dauer: bitte Minuten angeben") from None
+        return {"arzt_id": arzt_id, "titel": titel, "beginn": beginn, "dauer": dauer,
+                "ort": str(daten.get("ort") or "").strip()[:150],
+                "notiz": str(daten.get("notiz") or "").strip()[:500],
+                "nuechtern": 1 if daten.get("nuechtern") else 0,
+                "plan_mit": 1 if daten.get("plan_mit", True) else 0}
+
+    @routes.get("/api/arzttermine")
+    async def arzttermine(request):
+        pers = person(request)
+        p = d.konfig(pers)
+        jetzt = d.jetzt()
+        heute = jetzt.strftime("%Y-%m-%d")
+        tage = min(3650, max(0, int(request.query.get("vergangene_tage", "90"))))
+        kommend = [_termin_daten(p, t) for t in d.db.arzttermine(pers, heute)]
+        vorbei = d.db.arzttermine(pers, (jetzt - timedelta(days=tage)).strftime("%Y-%m-%d"), heute)
+        # Ort je Arzt vom letzten Termin vorschlagen
+        orte = {}
+        for t in d.db.arzttermine(pers):
+            if t["arzt_id"] and t["ort"]:
+                orte[t["arzt_id"]] = t["ort"]
+        return web.json_response({
+            "ok": True, "kommend": kommend, "vorbei": list(reversed(vorbei)), "orte": orte,
+            "aerzte": [{"id": a["id"], "name": a["name"], "praxis": a["praxis"]} for a in d.db.aerzte(pers)],
+            "erinnerung": {"vorabend": p.get("termin_vorabend") if p.get("termin_vorabend_aktiv", True) else "",
+                           "vorher": p.get("termin_vorher_minuten")}})
+
+    @routes.post("/api/arzttermine")
+    async def arzttermin_neu(request):
+        pers = person(request)
+        tid = d.db.arzttermin_speichern(pers, _termin_pruefen(pers, await request.json()), d.text(d.jetzt()))
+        await d.sensoren(erzwingen=True)
+        return web.json_response({"ok": True, "id": tid})
+
+    @routes.put("/api/arzttermine/{tid}")
+    async def arzttermin_aendern(request):
+        pers = person(request)
+        tid = int(request.match_info["tid"])
+        if not d.db.arzttermin(pers, tid):
+            raise ValueError("Termin nicht gefunden")
+        d.db.arzttermin_speichern(pers, _termin_pruefen(pers, await request.json()), d.text(d.jetzt()), tid)
+        await d.sensoren(erzwingen=True)
+        return web.json_response({"ok": True})
+
+    @routes.delete("/api/arzttermine/{tid}")
+    async def arzttermin_loeschen(request):
+        pers = person(request)
+        if not d.db.arzttermin_loeschen(pers, int(request.match_info["tid"])):
+            raise ValueError("Termin nicht gefunden")
+        await d.sensoren(erzwingen=True)
+        return web.json_response({"ok": True})
+
+    @routes.get("/api/arzttermine/{tid}/kalender.ics")
+    async def arzttermin_ics(request):
+        """Termin als Kalenderdatei – zum Übernehmen in den Kalender des Handys."""
+        pers = person(request)
+        t = d.db.arzttermin(pers, int(request.match_info["tid"]))
+        if not t:
+            raise web.HTTPNotFound()
+        p = d.konfig(pers)
+        beginn = d.lokal(t["beginn"]).astimezone(timezone.utc)
+        ende = beginn + timedelta(minutes=t["dauer"])
+        def esc_ics(x):
+            return str(x).replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+        f = "%Y%m%dT%H%M%SZ"
+        zeilen = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Medikamente//Home Assistant//DE",
+                  "BEGIN:VEVENT", f"UID:medikamente-{pers}-{t['id']}@home-assistant",
+                  f"DTSTAMP:{datetime.now(timezone.utc).strftime(f)}",
+                  f"DTSTART:{beginn.strftime(f)}", f"DTEND:{ende.strftime(f)}",
+                  f"SUMMARY:{esc_ics('🩺 ' + d.termin_wer(t))}"]
+        if t["ort"]:
+            zeilen.append(f"LOCATION:{esc_ics(t['ort'])}")
+        hinweise = [h for h in d.termin_hinweise(p, t) if not h.startswith("📍")]   # Ort steht in LOCATION
+        if hinweise:
+            zeilen.append(f"DESCRIPTION:{esc_ics(chr(10).join(hinweise))}")
+        zeilen += ["BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-PT60M", "DESCRIPTION:Arzttermin", "END:VALARM",
+                   "END:VEVENT", "END:VCALENDAR"]
+        return web.Response(body="\r\n".join(zeilen).encode(), content_type="text/calendar", charset="utf-8",
+                            headers={"Content-Disposition": f'attachment; filename="Arzttermin-{t["beginn"][:10]}.ics"'})
 
     # --- Dokumente (Arztbriefe, Entlassberichte …) -----------------------------
 

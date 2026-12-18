@@ -87,8 +87,11 @@ Unter **Heute → Zusätzliche Einnahme** Medikament und Menge wählen,
 
 ## 6. Für den Arztbesuch
 
-Unter **Bericht**:
+Unter **🩺 Arzt**:
 
+- **Arzttermine** – mit Erinnerung am Vorabend und kurz vorher, inklusive
+  Hinweis auf Versichertenkarte und fällige Rezepte.
+- **Dokumente** – Arztbriefe und Entlassberichte ablegen und an Ärzte mailen.
 - **Medikationsplan anzeigen** – alle Medikamente mit Uhrzeiten, Summen,
   Essenszeiten und Vorrat. Mit Code, den Praxis und Apotheke einscannen können.
 - **Bericht anzeigen** – Einnahmen, Pünktlichkeit und das Beweglichkeits-

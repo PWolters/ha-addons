@@ -182,6 +182,7 @@
   <!-- ================= HEUTE ================= -->
   <section data-seite="heute">
     <div id="faelligKarte"></div>
+    <div id="terminKarte"></div>
 
     <div class="karte schreiben">
       <h2>Wie bewegst du dich gerade?</h2>
@@ -576,6 +577,11 @@
         <label class="feld">Anfordern, wenn nur noch für (Tage) <input type="number" min="1" max="60" id="rAb"></label>
         <label class="feld">Mit anfordern, was ausläuft in (Tagen) <input type="number" min="1" max="90" id="rVorlauf"></label>
       </div>
+      <label class="schalter"><input type="checkbox" id="atVorabendAktiv"> 🩺 Arzttermine am Vorabend ankündigen</label>
+      <div class="reihe">
+        <label class="feld">Vorabend um <input type="time" id="atVorabend"></label>
+        <label class="feld">Und vorher erinnern (Min., 0 = aus) <input type="number" min="0" max="1440" id="atVorher"></label>
+      </div>
       <div class="info">Auslöser ist auch ein beim Medikament eingetragener Mindestbestand. Die Mail geht an den Arzt, der beim Medikament unter „Verschreibt“ steht (ab der Uhrzeit oben, bis 20 Uhr); eine Kopie an die eigene E-Mail. Ohne E-Mail-Adresse beim Arzt kommt eine Push-Nachricht zum Anrufen.</div>
       <label class="feld">Tagebuch-Abfrage per Push
         <select id="tStunden">
@@ -607,6 +613,33 @@
 
   <!-- ================= MEHR ================= -->
   <section data-seite="mehr" hidden>
+    <div class="karte" id="atKarte">
+      <h2>🩺 Arzttermine</h2>
+      <div class="info" id="atErinnerung"></div>
+      <button class="primaer schreiben" id="atNeu" style="margin-top:10px">➕ Termin eintragen</button>
+      <div id="atFormular" hidden style="margin-top:12px;padding:12px;border:2px solid var(--blau, #039be5);border-radius:12px">
+        <input type="hidden" id="atId">
+        <b id="atFormTitel">Termin eintragen</b>
+        <label class="feld" style="margin-top:8px">Arzt <select id="atArzt"></select></label>
+        <label class="feld">Was <input type="text" id="atTitel" maxlength="80" placeholder="z. B. Kontrolle, MRT, Blutabnahme"></label>
+        <div class="reihe">
+          <label class="feld">Wann <input type="datetime-local" id="atBeginn"></label>
+          <label class="feld">Dauer (Min.) <input type="number" id="atDauer" min="5" max="600" value="30"></label>
+        </div>
+        <label class="feld">Wo <input type="text" id="atOrt" maxlength="150" placeholder="z. B. Hessenring 21, Kempen"></label>
+        <label class="feld">Notiz <input type="text" id="atNotiz" maxlength="500" placeholder="z. B. Überweisung mitbringen, Fragen zu …"></label>
+        <label class="schalter"><input type="checkbox" id="atPlan" checked> 📄 Medikationsplan mitnehmen (Hinweis)</label>
+        <label class="schalter"><input type="checkbox" id="atNuechtern"> 🍽️ Nüchtern erscheinen</label>
+        <div class="reihe" style="margin-top:10px">
+          <button class="primaer" id="atSpeichern">Speichern</button>
+          <button id="atAbbrechen">Abbrechen</button>
+        </div>
+        <div class="meldung" id="atFormMeldung"></div>
+      </div>
+      <div id="atListe" style="margin-top:12px"></div>
+      <details id="atVorbeiBox" style="margin-top:8px"><summary class="info">Vergangene Termine</summary><div id="atVorbei"></div></details>
+      <div class="meldung" id="atMeldung"></div>
+    </div>
     <div class="karte" id="ulKarte">
       <h2>📁 Dokumente</h2>
       <div class="info">Arztbriefe, Entlassberichte, Befunde – ablegen, ansehen und an Ärzte schicken.</div>
@@ -714,7 +747,7 @@
   <button data-tab="tagebuch"><span>📈</span>Tagebuch</button>
   <button data-tab="medikamente"><span>📦</span>Vorrat</button>
   <button data-tab="plan"><span>🕗</span>Plan</button>
-  <button data-tab="mehr"><span>📄</span>Bericht</button>
+  <button data-tab="mehr"><span>🩺</span>Arzt</button>
   <button data-tab="einstellungen"><span>⚙️</span>Einstellen</button>
 </nav>
 
@@ -808,7 +841,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden && kam
 function zeige(tab) {
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("aktiv", b.dataset.tab === tab));
   document.querySelectorAll("section[data-seite]").forEach(s => s.hidden = s.dataset.seite !== tab);
-  ({heute: ladeHeute, tagebuch: ladeTagebuch, medikamente: ladeMedikamente, plan: ladePlan, mehr: ladeUnterlagen, einstellungen: ladeEinstellungen})[tab]();
+  ({heute: ladeHeute, tagebuch: ladeTagebuch, medikamente: ladeMedikamente, plan: ladePlan, mehr: ladeMehr, einstellungen: ladeEinstellungen})[tab]();
   window.scrollTo(0, 0);
 }
 
@@ -818,6 +851,12 @@ async function ladeHeute() {
   const j = new Date(daten.jetzt);
   $("datum").textContent = `${WT_LANG[(j.getDay() + 6) % 7]}, ${j.toLocaleDateString("de-DE")}`;
   $("titel").textContent = daten.name ? `Medikamente – ${daten.name}` : "Medikamente";
+
+  // Arzttermine der nächsten 7 Tage
+  $("terminKarte").innerHTML = (daten.arzttermine || []).length ? `<div class="karte"><h2>🩺 Arzttermin</h2>` +
+    daten.arzttermine.map(t => `<div class="gruppe"><b>${terminWann(t.beginn, daten.jetzt)}</b> · ${esc(t.wer)}
+      ${t.hinweise.length ? `<div class="info">${t.hinweise.map(esc).join("<br>")}</div>` : ""}</div>`).join("") +
+    `<button class="klein" onclick="zeige('mehr')" style="margin-top:6px">Alle Termine</button></div>` : "";
 
   const faellig = daten.gruppen.filter(g => g.faellig);
   const fk = $("faelligKarte");
@@ -1910,6 +1949,8 @@ async function ladeEinstellungen() {
   if (!$("mtAn").value) $("mtAn").value = w.eigene_email || "";
   mailStand();
   $("rAktiv").checked = !!w.rezept_aktiv; $("rAb").value = w.rezept_ab_tage; $("rVorlauf").value = w.rezept_vorlauf_tage;
+  $("atVorabendAktiv").checked = w.termin_vorabend_aktiv !== false; $("atVorabend").value = w.termin_vorabend || "19:00";
+  $("atVorher").value = w.termin_vorher_minuten ?? 90;
   $("sKritisch").value = w.stufe_kritisch_minuten; $("sWiederholen").value = w.wiederholen_minuten;
   $("sTon1").value = w.erinnerung_ton || "default";
   $("sTon").value = w.kritisch_ton || "default"; $("sLaut").value = w.kritisch_lautstaerke || 100; lautText();
@@ -2066,6 +2107,8 @@ $("eSpeichern").onclick = async () => {
       name: $("eName").value, nachname: $("eNachname").value, geburtsdatum: $("eGeburt").value,
       eigene_email: $("eMail").value.trim(), rezept_aktiv: $("rAktiv").checked,
       rezept_ab_tage: $("rAb").value, rezept_vorlauf_tage: $("rVorlauf").value,
+      termin_vorabend_aktiv: $("atVorabendAktiv").checked, termin_vorabend: $("atVorabend").value || "19:00",
+      termin_vorher_minuten: $("atVorher").value,
       stufe_kritisch_minuten: $("sKritisch").value, wiederholen_minuten: $("sWiederholen").value,
       erinnerung_ton: $("sTon1").value.trim() || "default",
       kritisch_ton: $("sTon").value.trim() || "default", kritisch_lautstaerke: $("sLaut").value,
@@ -2101,6 +2144,96 @@ async function zuruecksetzen(alles) {
 }
 $("rVerlauf").onclick = () => zuruecksetzen(false);
 $("rAlles").onclick = () => zuruecksetzen(true);
+
+// ---------------- Arzttermine ----------------
+let atDaten = null;
+function terminWann(beginn, jetztText) {
+  const b = new Date(beginn), j = jetztText ? new Date(jetztText) : new Date();
+  const tage = Math.round((new Date(b.toDateString()) - new Date(j.toDateString())) / 864e5);
+  const tag = tage === 0 ? "Heute" : tage === 1 ? "Morgen" : tage === 2 ? "Übermorgen"
+    : `${WT[(b.getDay() + 6) % 7]} ${b.toLocaleDateString("de-DE", {day: "2-digit", month: "2-digit"})}`;
+  return `${tag} ${beginn.slice(11, 16)} Uhr`;
+}
+async function ladeMehr() { await Promise.all([ladeArzttermine(), ladeUnterlagen()]); }
+async function ladeArzttermine() {
+  try { atDaten = await api("GET", "api/arzttermine"); } catch (e) { melden("atMeldung", e.message, true); return; }
+  const e = atDaten.erinnerung;
+  $("atErinnerung").textContent = "Erinnerung: " + ([e.vorabend ? `am Vorabend um ${e.vorabend}` : "",
+    Number(e.vorher) ? `${e.vorher} Min. vorher` : ""].filter(Boolean).join(" und ") || "aus") +
+    " – mit Hinweis auf Versichertenkarte, fällige Rezepte und Medikationsplan. Ändern unter Einstellen.";
+  $("atArzt").innerHTML = `<option value="">– ohne Arzt aus dem Stamm –</option>` +
+    atDaten.aerzte.map(a => `<option value="${a.id}">${esc(a.name)}${a.praxis ? " – " + esc(a.praxis) : ""}</option>`).join("");
+  const zeile = (t, vorbei) => `<div class="gruppe">
+      <div><b>${vorbei ? new Date(t.beginn).toLocaleDateString("de-DE") + " " + t.beginn.slice(11, 16) + " Uhr" : terminWann(t.beginn)}</b> · ${esc(vorbei ? [t.arzt_name, t.titel].filter(Boolean).join(" – ") : t.wer)}</div>
+      ${!vorbei && t.hinweise.length ? `<div class="info">${t.hinweise.map(esc).join("<br>")}</div>` : ""}
+      ${!vorbei ? `<div class="reihe" style="margin-top:8px">
+        <button class="klein" data-at-ics="${t.id}">📅 In Kalender</button>
+        ${t.arzt_telefon ? `<a class="knopf-link" href="tel:${esc(t.arzt_telefon.replace(/[^\d+]/g, ""))}">📞 Anrufen</a>` : ""}
+        <button class="klein schreiben" data-at-bearbeiten="${t.id}">✏️</button>
+        <button class="klein gefahr schreiben" data-at-loeschen="${t.id}">🗑</button></div>` : ""}
+    </div>`;
+  $("atListe").innerHTML = atDaten.kommend.length ? atDaten.kommend.map(t => zeile(t, false)).join("")
+    : `<div class="info">Keine anstehenden Termine.</div>`;
+  $("atVorbeiBox").hidden = !atDaten.vorbei.length;
+  $("atVorbei").innerHTML = atDaten.vorbei.map(t => zeile(t, true)).join("");
+  $("atListe").querySelectorAll("[data-at-bearbeiten]").forEach(b => b.onclick = () =>
+    atFormular(atDaten.kommend.find(t => t.id === Number(b.dataset.atBearbeiten))));
+  $("atListe").querySelectorAll("[data-at-loeschen]").forEach(b => b.onclick = async () => {
+    const t = atDaten.kommend.find(x => x.id === Number(b.dataset.atLoeschen));
+    if (!await bestaetigen(`Termin <b>${esc(t.wer)}</b> am ${terminWann(t.beginn)} löschen?`, "Löschen", true)) return;
+    try { await api("DELETE", `api/arzttermine/${t.id}`); ladeArzttermine(); } catch (e) { melden("atMeldung", e.message, true); }
+  });
+  $("atListe").querySelectorAll("[data-at-ics]").forEach(b => b.onclick = () => terminInKalender(Number(b.dataset.atIcs)));
+}
+async function terminInKalender(tid) {
+  // Kalenderdatei teilen (Handy: „Zum Kalender hinzufügen“) – sonst herunterladen
+  try {
+    const r = await fetch(`api/arzttermine/${tid}/kalender.ics`);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const datei = new File([await r.blob()], "Arzttermin.ics", {type: "text/calendar"});
+    if (navigator.canShare && navigator.canShare({files: [datei]})) {
+      try { await navigator.share({files: [datei]}); return; } catch (e) { if (e.name === "AbortError") return; }
+    }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(datei); a.download = datei.name;
+    document.body.appendChild(a); a.click(); a.remove();
+  } catch (e) { melden("atMeldung", e.message, true); }
+}
+function atFormular(t) {
+  $("atId").value = t ? t.id : "";
+  $("atFormTitel").textContent = t ? "Termin ändern" : "Termin eintragen";
+  $("atArzt").value = t && t.arzt_id ? t.arzt_id : "";
+  $("atTitel").value = t ? t.titel : "";
+  if (t) $("atBeginn").value = t.beginn;
+  else { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0);
+         d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); $("atBeginn").value = d.toISOString().slice(0, 16); }
+  $("atDauer").value = t ? t.dauer : 30;
+  $("atOrt").value = t ? t.ort : "";
+  $("atNotiz").value = t ? t.notiz : "";
+  $("atPlan").checked = t ? !!t.plan_mit : true;
+  $("atNuechtern").checked = t ? !!t.nuechtern : false;
+  $("atFormMeldung").textContent = "";
+  $("atFormular").hidden = false;
+  $("atFormular").scrollIntoView({behavior: "smooth", block: "start"});
+}
+$("atNeu").onclick = () => atFormular(null);
+$("atAbbrechen").onclick = () => { $("atFormular").hidden = true; };
+$("atArzt").onchange = () => {
+  // Ort vom letzten Termin bei diesem Arzt übernehmen
+  const ort = atDaten && atDaten.orte[$("atArzt").value];
+  if (ort && !$("atOrt").value) $("atOrt").value = ort;
+};
+$("atSpeichern").onclick = async () => {
+  const id = $("atId").value;
+  const body = {arzt_id: $("atArzt").value || null, titel: $("atTitel").value.trim(), beginn: $("atBeginn").value,
+                dauer: $("atDauer").value, ort: $("atOrt").value.trim(), notiz: $("atNotiz").value.trim(),
+                plan_mit: $("atPlan").checked, nuechtern: $("atNuechtern").checked};
+  try {
+    await api(id ? "PUT" : "POST", id ? `api/arzttermine/${id}` : "api/arzttermine", body);
+    $("atFormular").hidden = true;
+    melden("atMeldung", "Gespeichert");
+    await ladeArzttermine();
+  } catch (e) { melden("atFormMeldung", e.message, true); }
+};
 
 // ---------------- Dokumente (Arztbriefe, Entlassberichte …) ----------------
 let ulDaten = null, ulSeiten = [], ulSendenFuer = null;

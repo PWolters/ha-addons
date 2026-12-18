@@ -28,7 +28,7 @@ Beispieldaten.
 7. [Medikamente und Vorrat](#7-medikamente-und-vorrat)
 8. [Ärzte und Rezepte](#8-ärzte-und-rezepte)
 9. [Der Einnahmeplan](#9-der-einnahmeplan)
-10. [Medikationsplan, Arztbericht und Dokumente](#10-medikationsplan-arztbericht-und-dokumente)
+10. [Arzttermine, Dokumente, Medikationsplan und Bericht](#10-arzttermine-dokumente-medikationsplan-und-bericht)
 11. [Mehrere Personen und Master](#11-mehrere-personen-und-master)
 12. [Alle Einstellungen](#12-alle-einstellungen)
 13. [Häufige Fragen](#13-häufige-fragen)
@@ -47,7 +47,7 @@ Android. Unten gibt es sechs Reiter:
 | 📈 **Tagebuch** | Beweglichkeit und Schlaf der letzten 7 Tage, nachträglich korrigieren |
 | 📦 **Vorrat** | Packung scannen, Medikamente anlegen und bearbeiten, Vorrat, Ärzte & Rezepte |
 | 🕗 **Plan** | Einnahmezeiten mit Menge und Wochentagen |
-| 📄 **Bericht** | Medikationsplan und Arztbericht als PDF, Erinnerungen testen |
+| 🩺 **Arzt** | Arzttermine, Dokumente, Medikationsplan und Arztbericht als PDF, Erinnerungen testen |
 | ⚙️ **Einstellen** | Mitteilungen, Eskalation, Kontakte, E-Mail, Vorrat, Profil |
 
 Die Knöpfe sind bewusst groß – die App soll sich auch mit zitternden Händen
@@ -575,11 +575,35 @@ direkt der Medikationsplan.
 
 ---
 
-## 10. Medikationsplan, Arztbericht und Dokumente
+## 10. Arzttermine, Dokumente, Medikationsplan und Bericht
+
+### 🩺 Arzttermine
+
+Im Reiter **🩺 Arzt** oben: **➕ Termin eintragen** – Arzt aus dem Ärzte-Stamm
+(oder ohne, z. B. „MRT“), Was, Wann, Dauer, Wo, Notiz; dazu die Haken
+**📄 Medikationsplan mitnehmen** und **🍽️ Nüchtern erscheinen**. Den Ort schlägt
+die App vom letzten Termin beim selben Arzt vor.
+
+Die Erinnerung kommt **am Vorabend** (Standard 19:00) und **kurz vorher**
+(Standard 90 Minuten) – einstellbar unter **Einstellen → Vorrat & Tagebuch**.
+Sie nennt alles, was man mitnehmen sollte:
+
+- 💳 **Versichertenkarte**, wenn sie bei diesem Arzt im Quartal noch nicht eingelesen ist
+- 💊 **Rezepte**, die bei diesem Arzt ohnehin bald fällig sind – gleich mitnehmen
+- 📄 Medikationsplan, 🍽️ nüchtern, Ort und Notiz
+
+Termine der nächsten 7 Tage stehen auch in **Heute**. **📅 In Kalender**
+übernimmt einen Termin in den Kalender des Handys, **📞 Anrufen** wählt die
+Praxis. Im **Ärztehaus** (mehrere Ärzte in einer Zone) entscheidet ein Termin
+am selben Tag, bei wem die Karte eingelesen wurde – ohne Rückfrage.
+
+Sensor: `sensor.medikamente_<person>_naechster_arzttermin` (Zeitpunkt; Attribute
+`arzt`, `titel`, `ort`, `anzeige`), Ereignis `medikamente_arzttermin` bei jeder
+Erinnerung.
 
 <img src="bilder/bericht_tab.png" width="320" alt="Bericht">
 
-Beide PDFs entstehen im Reiter **Bericht** und erscheinen in der App. Von dort:
+Beide PDFs entstehen im Reiter **🩺 Arzt** und erscheinen in der App. Von dort:
 
 - **Teilen** – iPhone-Teilen-Menü (Mail, Dateien, AirPrint …)
 - **Drucken** – direkt auf dem eingerichteten Drucker
@@ -634,7 +658,7 @@ Für einen Zeitraum (Von/Bis oder 7 Tage, 14 Tage, 30 Tage, 3 Monate):
 
 ### 📁 Dokumente
 
-Im Reiter **Bericht** oben: Arztbriefe, Entlassberichte, Befunde ablegen,
+Im Reiter **🩺 Arzt**: Arztbriefe, Entlassberichte, Befunde ablegen,
 ansehen und an Ärzte schicken.
 
 1. **➕ Dokument hinzufügen** – Art (Entlassbericht, Arztbrief, Befund …),

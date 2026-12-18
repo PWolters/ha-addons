@@ -89,6 +89,9 @@ PERSON_STANDARD = {
     "tagebuch_abfrage_stunden": 0,
     "tagebuch_von": "08:00",
     "tagebuch_bis": "21:00",
+    "termin_vorabend_aktiv": True,   # Arzttermin: am Vorabend erinnern …
+    "termin_vorabend": "19:00",
+    "termin_vorher_minuten": 90,     # … und so lange vorher (0 = aus)
 }
 
 # Zahlenbereiche der Einstellungen
@@ -99,8 +102,9 @@ BEREICHE = {
     "stufe_anruf_minuten": (0, 240), "stufe_kontakte_minuten": (0, 240),
     "verpasst_nach_minuten": (15, 720), "schlummern_minuten": (1, 120), "ankuendigung_minuten": (0, 60),
     "vorrat_warnung_tage": (0, 60), "tagebuch_abfrage_stunden": (0, 12),
+    "termin_vorher_minuten": (0, 1440),
 }
-UHRZEIT_FELDER = ("vorrat_uhrzeit", "tagebuch_von", "tagebuch_bis")
+UHRZEIT_FELDER = ("vorrat_uhrzeit", "tagebuch_von", "tagebuch_bis", "termin_vorabend")
 UHRZEIT = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 # Bis Version 1.3 lagen die Einstellungen hier bzw. in den Add-on-Optionen
@@ -336,6 +340,7 @@ class Dienst:
         if neu["eigene_email"] and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", neu["eigene_email"]):
             raise ValueError("Eigene E-Mail-Adresse ist ungültig")
         neu["rezept_aktiv"] = bool(neu.get("rezept_aktiv"))
+        neu["termin_vorabend_aktiv"] = bool(neu.get("termin_vorabend_aktiv"))
         if int(neu.get("rezept_vorlauf_tage") or 10) < int(neu.get("rezept_ab_tage") or 7):
             raise ValueError("„Mit anfordern, was ausläuft in“ muss mindestens so lang sein wie „Anfordern ab“")
         neu["geburtsdatum"] = bmp.geburtsdatum_pruefen(neu.get("geburtsdatum"))
@@ -848,6 +853,7 @@ class Dienst:
         for p in konfig.values():
             await self._beratung_pruefen(p, jetzt)
             await self._arztbesuch_pruefen(p, jetzt)
+            await self._arzttermine_pruefen(p, jetzt)
             await self._vorrat_pruefen(p, jetzt)
             await self._rezepte_pruefen(p, jetzt)
             await self._tagebuch_abfragen(p, jetzt)
@@ -1566,6 +1572,72 @@ class Dienst:
 
     ARZTBESUCH_MINUTEN = 2
 
+    # --- Arzttermine --------------------------------------------------------
+
+    def termin_hinweise(self, p, t, heute=None):
+        """Was zum Termin wichtig ist: Ort, Notiz, nüchtern, Karte, Plan, fällige Rezepte."""
+        heute = heute or self.jetzt().date()
+        hinweise = []
+        if t.get("ort"):
+            hinweise.append(f"📍 {t['ort']}")
+        if t.get("nuechtern"):
+            hinweise.append("🍽️ Nüchtern erscheinen")
+        if t.get("arzt_id"):
+            a = self.db.arzt(t["arzt_id"], p["id"])
+            if a:
+                k = self.karte_lage(a, datetime.strptime(t["beginn"][:10], "%Y-%m-%d").date())
+                if k["noetig"] and not k["ok"]:
+                    hinweise.append(f"💳 Versichertenkarte mitnehmen – in {k['quartal']} noch nicht eingelesen")
+                faellig = self.rezept_lage(p["id"], p).get(a["id"], {}).get("faellig", [])
+                if faellig:
+                    hinweise.append("💊 Rezept gleich mitnehmen: "
+                                    + ", ".join(f"{m['name']} {m['staerke'] or ''}".strip() for m in faellig))
+        if t.get("plan_mit"):
+            hinweise.append("📄 Medikationsplan mitnehmen")
+        if t.get("notiz"):
+            hinweise.append(f"📝 {t['notiz']}")
+        return hinweise
+
+    @staticmethod
+    def termin_wer(t):
+        teile = [x for x in (t.get("arzt_name"), t.get("titel")) if x]
+        return " – ".join(teile) or "Arzttermin"
+
+    async def _arzttermine_pruefen(self, p, jetzt):
+        """Erinnerung am Vorabend und kurz vorher (Zeiten in den Einstellungen)."""
+        vorher = int(p.get("termin_vorher_minuten") or 0)
+        for t in self.db.arzttermine(p["id"], self.text(jetzt)[:16], self.text(jetzt + timedelta(days=2))[:16]):
+            beginn = self.lokal(t["beginn"])
+            if beginn <= jetzt:
+                continue
+            if p.get("termin_vorabend_aktiv", True) and beginn.date() > jetzt.date():
+                h, m = map(int, (p.get("termin_vorabend") or "19:00").split(":"))
+                vorabend = (beginn - timedelta(days=1)).replace(hour=h, minute=m, second=0, microsecond=0)
+                if vorabend <= jetzt < vorabend + timedelta(hours=12):
+                    await self._termin_melden(p, t, "vorabend", jetzt)
+            if vorher and beginn - timedelta(minutes=vorher) <= jetzt:
+                await self._termin_melden(p, t, "vorher", jetzt)
+
+    async def _termin_melden(self, p, t, art, jetzt):
+        schluessel = f"p{p['id']}_atermin_{t['id']}_{t['beginn']}_{art}"
+        if self.db.schon_gesendet(schluessel):
+            return
+        self.db.als_gesendet(schluessel, self.text(jetzt))
+        uhr = self.uhr(t["beginn"])
+        if art == "vorabend":
+            titel = f"🩺 Morgen {uhr} Uhr: {self.termin_wer(t)}"
+        else:
+            minuten = max(1, round((self.lokal(t["beginn"]) - jetzt).total_seconds() / 60))
+            bis = f"in {minuten} Min." if minuten < 60 else \
+                f"in {minuten // 60}:{minuten % 60:02d} Std." if minuten % 60 else f"in {minuten // 60} Std."
+            titel = f"🩺 {uhr} Uhr ({bis}): {self.termin_wer(t)}"
+        hinweise = self.termin_hinweise(p, t, jetzt.date())
+        await self.push(p["benachrichtigen"], titel, "\n".join(hinweise) or "Arzttermin",
+                        f"medi_atermin_{t['id']}", zeitkritisch=(art == "vorher"))
+        await self.ha.event_ausloesen("medikamente_arzttermin", {
+            "person": p["name"], "art": art, "beginn": t["beginn"], "arzt": t.get("arzt_name"),
+            "titel": t.get("titel"), "ort": t.get("ort")})
+
     async def _arztbesuch_pruefen(self, p, jetzt):
         """Mindestens 2 Minuten in der Zone einer Praxis → Versichertenkarte gilt als eingelesen.
 
@@ -1604,6 +1676,14 @@ class Dienst:
                 continue
             if len(liste) == 1:
                 await self._karte_vermerken(p, offen[0], seit)
+                continue
+            # Ärztehaus: steht heute ein Termin bei genau einem dieser Ärzte an, war man dort
+            ids = {a["id"] for a in offen}
+            termin = [t for t in self.db.arzttermine(p["id"], self.text(seit - timedelta(hours=4))[:16],
+                                                     self.text(seit + timedelta(hours=4))[:16])
+                      if t["arzt_id"] in ids]
+            if len({t["arzt_id"] for t in termin}) == 1:
+                await self._karte_vermerken(p, next(a for a in offen if a["id"] == termin[0]["arzt_id"]), seit)
                 continue
             # Ärztehaus: nicht raten – fragen. Bis dahin heute keine Mails/Karten-Erinnerungen dieser Ärzte.
             for a in offen:
@@ -2140,6 +2220,14 @@ class Dienst:
     async def _sensoren_person(self, person, jetzt):
         pers, name = person["id"], person["name"]
         ps = slug(name)
+        t = next(iter(self.db.arzttermine(pers, self.text(jetzt)[:16])), None)
+        await self.ha.zustand_setzen(f"sensor.medikamente_{ps}_naechster_arzttermin",
+                                     self.lokal(t["beginn"]).isoformat() if t else "unknown", {
+            "friendly_name": f"{name}: nächster Arzttermin", "device_class": "timestamp",
+            "icon": "mdi:stethoscope",
+            "arzt": t.get("arzt_name") if t else None, "titel": t.get("titel") if t else None,
+            "ort": t.get("ort") if t else None,
+            "anzeige": f"{self.termin_wer(t)} – {self.lokal(t['beginn']).strftime('%d.%m. %H:%M')} Uhr" if t else ""})
         geplant, zeilen = self.naechste(pers, jetzt)
         soll = max((z.get("soll") or geplant for z in zeilen), default=geplant)
         await self.ha.zustand_setzen(f"sensor.medikamente_{ps}_naechste_einnahme",

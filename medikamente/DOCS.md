@@ -208,6 +208,7 @@ Je Person (`<person>` = Profilname in Kleinbuchstaben, z. B. `erika`):
 | Entität | Inhalt |
 |---|---|
 | `sensor.medikamente_<person>_naechste_einnahme` | Zeitpunkt der nächsten Einnahme, Attribut `medikamente` |
+| `sensor.medikamente_<person>_naechster_arzttermin` | Zeitpunkt des nächsten Arzttermins, Attribute `arzt`, `titel`, `ort`, `anzeige` |
 | `sensor.medikamente_<person>_offen` | Anzahl fälliger, unbestätigter Einnahmen, Attribute `seit`, `stufe` |
 | `sensor.medikamente_<person>_essen` | `möglich` / `nicht essen`, Attribute `bis`, `voraussichtlich`, `sperrzeiten`, `essfenster` (z. B. `16:30–19:00`), `sperrzeiten_liste` / `essfenster_liste` (je `von`/`bis` als Zeitstempel), `naechstes_essfenster` – nach tatsächlichen Einnahmezeiten und Mahlzeiten |
 | `sensor.medikamente_<person>_heute` | heute genommen, Attribute `geplant`, `ausgelassen`, `verpasst` |
@@ -222,7 +223,8 @@ Assistant nach spätestens 5 Minuten wiederhergestellt.
 `medikamente_erinnerung` (mit `stufe`), `medikamente_genommen`,
 `medikamente_ausgelassen`, `medikamente_verpasst`,
 `medikamente_vorrat_niedrig`, `medikamente_tagebuch`, `medikamente_schlaf`,
-`medikamente_gegessen` (mit `zeit` und `verschoben`) –
+`medikamente_gegessen` (mit `zeit` und `verschoben`), `medikamente_zeit_korrigiert`,
+`medikamente_arzttermin` (mit `art` vorabend/vorher, `beginn`, `arzt`, `ort`) –
 jeweils mit `person`. Beispiel: bei Stufe 3 zusätzlich das Licht blinken
 lassen.
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.34.0
+- **🩺 Arzttermine:** eintragen mit Arzt aus dem Stamm (oder frei, z. B. „MRT“), Ort, Notiz, „nüchtern“ und „Medikationsplan mitnehmen“. Erinnerung am Vorabend (19:00) und vorher (90 Min.) – einstellbar – mit allem, was mit muss: Versichertenkarte, wenn im Quartal noch nicht eingelesen, Rezepte, die bei diesem Arzt ohnehin fällig sind, Medikationsplan
+- Termine der nächsten 7 Tage in **Heute**; „📅 In Kalender“ (Kalenderdatei), „📞 Anrufen“; Ort-Vorschlag vom letzten Termin beim selben Arzt
+- Ärztehaus: Ein Termin am selben Tag entscheidet, bei wem die Karte eingelesen wurde – ohne Rückfrage
+- Sensor `…_naechster_arzttermin`, Ereignis `medikamente_arzttermin`
+- Reiter „Bericht“ heißt jetzt **🩺 Arzt** (Termine, Dokumente, Medikationsplan, Bericht)
+- Gelöschter Arzt: seine Termine bleiben, mit seinem Namen im Titel
+
 ## 1.33.0
 - **📁 Dokumente** (Reiter Bericht): Arztbriefe, Entlassberichte, Befunde ablegen – als PDF oder Seite für Seite fotografiert (wird ein PDF). Ansehen, teilen, drucken
 - **An Ärzte schicken:** mehrere Ärzte aus dem Ärzte-Stamm plus weitere Adresse auf einmal; je Arzt eine eigene Mail mit passender Anrede (du/Sie), PDF im Anhang, Kopie an dich, Test-Mail. Versand wird je Dokument vermerkt

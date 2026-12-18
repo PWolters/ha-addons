@@ -131,6 +131,22 @@ CREATE TABLE IF NOT EXISTS bestellungen (   -- verschickte Rezeptanforderungen
     meldung TEXT NOT NULL DEFAULT ''
 );
 
+CREATE TABLE IF NOT EXISTS arzttermine (   -- Arzttermine mit Erinnerung
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    person_id INTEGER NOT NULL,
+    arzt_id INTEGER,                         -- aus dem Ärzte-Stamm (oder NULL)
+    titel TEXT NOT NULL DEFAULT '',          -- z. B. Kontrolle, MRT, Blutabnahme
+    beginn TEXT NOT NULL,                    -- JJJJ-MM-TTTHH:MM
+    dauer INTEGER NOT NULL DEFAULT 30,       -- Minuten
+    ort TEXT NOT NULL DEFAULT '',
+    notiz TEXT NOT NULL DEFAULT '',
+    nuechtern INTEGER NOT NULL DEFAULT 0,    -- nüchtern erscheinen
+    plan_mit INTEGER NOT NULL DEFAULT 1,     -- Medikationsplan mitnehmen
+    angelegt TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS arzttermine_person ON arzttermine (person_id, beginn);
+
 CREATE TABLE IF NOT EXISTS unterlagen (    -- Dokumente: Arztbriefe, Entlassberichte, Befunde …
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     person_id INTEGER NOT NULL,
@@ -374,6 +390,11 @@ class Datenbank:
             raise ValueError("Arzt nicht gefunden")
         self.ausfuehren("UPDATE medikamente SET arzt_id = NULL WHERE arzt_id = ? AND person_id = ?",
                         aid, pers)
+        # Termine bleiben – ohne Arzt, aber mit seinem Namen als Titel
+        self.ausfuehren("UPDATE arzttermine SET titel = CASE WHEN titel = '' THEN "
+                        "(SELECT name FROM aerzte WHERE id = ?) ELSE titel || ' – ' || "
+                        "(SELECT name FROM aerzte WHERE id = ?) END, arzt_id = NULL "
+                        "WHERE arzt_id = ? AND person_id = ?", aid, aid, aid, pers)
         self.ausfuehren("DELETE FROM arzt_urlaub WHERE arzt_id = ?", aid)
         self.ausfuehren("DELETE FROM aerzte WHERE id = ? AND person_id = ?", aid, pers)
 
@@ -545,6 +566,34 @@ class Datenbank:
         return self.alle("SELECT * FROM einnahmen WHERE status = 'offen' AND geplant = ? "
                          "AND person_id = ?", geplant, pers)
 
+    # --- Arzttermine -------------------------------------------------------
+
+    FELDER_TERMIN = ("arzt_id", "titel", "beginn", "dauer", "ort", "notiz", "nuechtern", "plan_mit")
+
+    def arzttermine(self, pers, ab=None, bis=None):
+        return self.alle("SELECT t.*, a.name AS arzt_name, a.praxis AS arzt_praxis, a.telefon AS arzt_telefon "
+                         "FROM arzttermine t LEFT JOIN aerzte a ON a.id = t.arzt_id "
+                         "WHERE t.person_id = ? AND t.beginn >= ? AND t.beginn < ? ORDER BY t.beginn",
+                         pers, ab or "0000", bis or "9999")
+
+    def arzttermin(self, pers, tid):
+        return self.eine("SELECT t.*, a.name AS arzt_name, a.praxis AS arzt_praxis, a.telefon AS arzt_telefon "
+                         "FROM arzttermine t LEFT JOIN aerzte a ON a.id = t.arzt_id "
+                         "WHERE t.id = ? AND t.person_id = ?", tid, pers)
+
+    def arzttermin_speichern(self, pers, daten, jetzt, tid=None):
+        felder = {k: daten[k] for k in self.FELDER_TERMIN if k in daten}
+        if tid:
+            for k, v in felder.items():
+                self.ausfuehren(f"UPDATE arzttermine SET {k} = ? WHERE id = ? AND person_id = ?", v, tid, pers)
+            return tid
+        spalten = ", ".join(felder)
+        return self.ausfuehren(f"INSERT INTO arzttermine (person_id, angelegt, {spalten}) VALUES (?, ?, "
+                               + ", ".join("?" * len(felder)) + ")", pers, jetzt, *felder.values())
+
+    def arzttermin_loeschen(self, pers, tid):
+        return self.ausfuehren("DELETE FROM arzttermine WHERE id = ? AND person_id = ?", tid, pers)
+
     # --- Dokumente (Unterlagen) -------------------------------------------
 
     def unterlagen(self, pers):
@@ -696,6 +745,7 @@ class Datenbank:
             self.ausfuehren("DELETE FROM aerzte WHERE person_id = ?", pers)
             self.ausfuehren("DELETE FROM pzn WHERE person_id = ?", pers)
             self.ausfuehren("DELETE FROM unterlagen_versand WHERE person_id = ?", pers)
+            anzahl["termine"] = self.ausfuehren("DELETE FROM arzttermine WHERE person_id = ?", pers)
             anzahl["dokumente"] = self.ausfuehren("DELETE FROM unterlagen WHERE person_id = ?", pers)
             shutil.rmtree(os.path.join(os.path.dirname(os.path.abspath(DB_DATEI)), "unterlagen", f"p{int(pers)}"),
                           ignore_errors=True)
