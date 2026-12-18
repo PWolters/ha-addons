@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.33.0
+- **📁 Dokumente** (Reiter Bericht): Arztbriefe, Entlassberichte, Befunde ablegen – als PDF oder Seite für Seite fotografiert (wird ein PDF). Ansehen, teilen, drucken
+- **An Ärzte schicken:** mehrere Ärzte aus dem Ärzte-Stamm plus weitere Adresse auf einmal; je Arzt eine eigene Mail mit passender Anrede (du/Sie), PDF im Anhang, Kopie an dich, Test-Mail. Versand wird je Dokument vermerkt
+- Anrede und Grußformel für Rezept- und Dokumentmails aus einem Guss
+- „Alles löschen“ entfernt auch die Dokumente
+
 ## 1.32.4
 - Rezeptmail: „reicht voraussichtlich bis 22.12.2026“ statt „reicht bis ca. …“
 

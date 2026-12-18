@@ -30,7 +30,8 @@ import drucken
 import mail
 import medikationsplan
 import packungstext
-from db import ZUSTAENDE
+import unterlagen
+from db import DB_DATEI, ZUSTAENDE
 from dienst import PERSON_STANDARD
 
 _LOGGER = logging.getLogger("medikamente.web")
@@ -962,6 +963,140 @@ def app_erstellen(d):
         if not os.path.exists(pfad):
             raise web.HTTPNotFound()
         return web.FileResponse(pfad)
+
+    # --- Dokumente (Arztbriefe, Entlassberichte …) -----------------------------
+
+    unterlagen_basis = os.path.join(os.path.dirname(os.path.abspath(DB_DATEI)), "unterlagen")
+
+    def unterlage_holen(pers, uid):
+        u = d.db.unterlage(pers, uid)
+        if not u:
+            raise web.HTTPNotFound()
+        return u, unterlagen.ordner(unterlagen_basis, pers, uid)
+
+    def _unterlage_daten(daten):
+        titel = str(daten.get("titel") or "").strip()[:120]
+        art = str(daten.get("art") or "Sonstiges").strip()
+        if art not in unterlagen.ARTEN:
+            art = "Sonstiges"
+        return {"titel": titel or art, "art": art,
+                "datum": _datum_pruefen(daten.get("datum"), "Datum") or d.jetzt().strftime("%Y-%m-%d"),
+                "quelle": str(daten.get("quelle") or "").strip()[:120]}
+
+    @routes.get("/api/unterlagen")
+    async def unterlagen_liste(request):
+        pers = person(request)
+        return web.json_response({
+            "ok": True, "arten": unterlagen.ARTEN, "unterlagen": d.db.unterlagen(pers),
+            "aerzte": [{"id": a["id"], "name": a["name"], "praxis": a["praxis"], "email": a["email"],
+                        "duzen": a.get("duzen")} for a in d.db.aerzte(pers)],
+            "mailen": mail.eingerichtet(d.o),
+            "drucken": (d.o.get("druckmodus") or "aus") != "aus"})
+
+    @routes.post("/api/unterlagen")
+    async def unterlage_hochladen(request):
+        """Mehrteiliges Formular: titel, art, datum, quelle und eine PDF-Datei oder
+        mehrere Fotos (werden zu einem PDF)."""
+        pers = person(request)
+        felder, pdfs, bilder = {}, [], []
+        async for teil in await request.multipart():
+            if teil.filename is None:
+                felder[teil.name] = (await teil.text())[:300]
+                continue
+            daten = await teil.read(decode=False)
+            if not daten:
+                continue
+            if daten[:5] == b"%PDF-" or teil.filename.lower().endswith(".pdf"):
+                pdfs.append(daten)
+            else:
+                bilder.append(daten)
+        if pdfs and bilder:
+            raise ValueError("Bitte entweder ein PDF oder Fotos hochladen, nicht beides zusammen")
+        if len(pdfs) > 1:
+            raise ValueError("Bitte nur ein PDF auf einmal")
+        if not pdfs and not bilder:
+            raise ValueError("Keine Datei ausgewählt")
+        if len(bilder) > unterlagen.MAX_SEITEN:
+            raise ValueError(f"Höchstens {unterlagen.MAX_SEITEN} Seiten")
+        pdf = pdfs[0] if pdfs else await asyncio.get_running_loop().run_in_executor(
+            None, unterlagen.bilder_zu_pdf, bilder)
+        daten = _unterlage_daten(felder)
+        daten["groesse"] = len(pdf)
+        uid = d.db.unterlage_anlegen(pers, daten, d.text(d.jetzt()))
+        try:
+            seiten = await unterlagen.ablegen(unterlagen.ordner(unterlagen_basis, pers, uid), pdf)
+        except Exception:
+            d.db.unterlage_loeschen(pers, uid)
+            raise
+        d.db.unterlage_setzen(pers, uid, seiten=seiten)
+        _LOGGER.info("Dokument „%s“ abgelegt (%d Seiten, %d kB)", daten["titel"], seiten, len(pdf) // 1024)
+        return web.json_response({"ok": True, "id": uid, "seiten": seiten})
+
+    @routes.put("/api/unterlagen/{uid}")
+    async def unterlage_aendern(request):
+        pers = person(request)
+        uid = int(request.match_info["uid"])
+        unterlage_holen(pers, uid)
+        d.db.unterlage_setzen(pers, uid, **_unterlage_daten(await request.json()))
+        return web.json_response({"ok": True})
+
+    @routes.delete("/api/unterlagen/{uid}")
+    async def unterlage_loeschen(request):
+        pers = person(request)
+        uid = int(request.match_info["uid"])
+        _, ordner = unterlage_holen(pers, uid)
+        d.db.unterlage_loeschen(pers, uid)
+        shutil.rmtree(ordner, ignore_errors=True)
+        return web.json_response({"ok": True})
+
+    @routes.get("/unterlagen/{uid}/{datei}")
+    async def unterlage_datei(request):
+        pers = person(request)
+        datei = request.match_info["datei"]
+        if not re.fullmatch(r"seite-\d+\.png|dokument\.pdf", datei):
+            raise web.HTTPNotFound()
+        u, ordner = unterlage_holen(pers, int(request.match_info["uid"]))
+        pfad = os.path.join(ordner, datei)
+        if not os.path.exists(pfad):
+            raise web.HTTPNotFound()
+        kopf = {"Cache-Control": "private, max-age=3600"}
+        if datei.endswith(".pdf"):
+            kopf["Content-Disposition"] = f'inline; filename="{unterlagen.dateiname(u)}"'
+        return web.FileResponse(pfad, headers=kopf)
+
+    @routes.get("/api/unterlagen/{uid}/ansicht")
+    async def unterlage_ansicht(request):
+        pers = person(request)
+        u, ordner = unterlage_holen(pers, int(request.match_info["uid"]))
+        return web.json_response({"ok": True, "id": u["id"], "seiten": unterlagen.seiten_liste(ordner),
+                                  "dateiname": unterlagen.dateiname(u)})
+
+    @routes.post("/api/unterlagen/{uid}/senden")
+    async def unterlage_senden(request):
+        pers = person(request)
+        uid = int(request.match_info["uid"])
+        u, ordner = unterlage_holen(pers, uid)
+        daten = await request.json()
+        with open(os.path.join(ordner, "dokument.pdf"), "rb") as f:
+            pdf = f.read()
+        ergebnis = await d.unterlage_senden(
+            pers, uid, pdf, unterlagen.dateiname(u), daten.get("aerzte") or [],
+            str(daten.get("weitere") or ""), str(daten.get("nachricht") or "")[:2000],
+            bool(daten.get("vorschau")), bool(daten.get("test")))
+        return web.json_response({"ok": True, "ergebnis": ergebnis})
+
+    @routes.post("/api/unterlagen/{uid}/drucken")
+    async def unterlage_drucken(request):
+        pers = person(request)
+        u, ordner = unterlage_holen(pers, int(request.match_info["uid"]))
+        if (d.o.get("druckmodus") or "aus") == "aus":
+            raise ValueError("Drucken ist in der Add-on-Konfiguration ausgeschaltet")
+        try:
+            job = await drucken.drucken(request.app["session"], d.o, os.path.join(ordner, "dokument.pdf"),
+                                        u["titel"])
+        except Exception as e:
+            raise ValueError(f"Drucken fehlgeschlagen: {e}")
+        return web.json_response({"ok": True, "meldung": f"An den Drucker gesendet ({job})"})
 
     @routes.post("/api/dokument/{kennung}/drucken")
     async def dokument_drucken(request):

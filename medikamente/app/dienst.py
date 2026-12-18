@@ -1671,14 +1671,36 @@ class Dienst:
     def _datum(iso):
         return datetime.strptime(iso, "%Y-%m-%d").strftime("%d.%m.%Y")
 
+    # --- Bausteine für Mails an Ärzte ---------------------------------------
+
+    @staticmethod
+    def _name_geb(p):
+        name = f"{p['name']} {p.get('nachname') or ''}".strip()
+        geb = datetime.strptime(p["geburtsdatum"], "%Y-%m-%d").strftime("%d.%m.%Y") \
+            if p.get("geburtsdatum") else ""
+        return name, geb
+
+    @staticmethod
+    def _anrede(arzt, du):
+        """Anrede wie eingetragen; das Komma setzt die App („Hallo Johannes!“ → „Hallo Johannes,“)."""
+        anrede = ((arzt or {}).get("anrede") or "").strip() or ("Hallo" if du else "Guten Tag")
+        return anrede.rstrip(" ,.;:!") + ","
+
+    def _gruss(self, p, du, dank=True):
+        """Grußformel mit Unterschrift – per du nur der Vorname (Name und Geburtsdatum
+        stehen ohnehin im Betreff)."""
+        name, geb = self._name_geb(p)
+        if du:
+            return ("Danke dir!\n\n" if dank else "") + "Viele Grüße\n" + p["name"]
+        return (("Vielen Dank!\n\n" if dank else "") + "Mit freundlichen Grüßen\n" + name
+                + (f"\ngeb. {geb}" if geb else "")
+                + (f"\n{p['eigene_email']}" if p.get("eigene_email") else ""))
+
     def rezept_mail(self, p, arzt, meds, urlaub=None):
         """Betreff und Text der Rezeptanforderung (urlaub: Ergebnis von urlaub_lage)."""
         urlaub = urlaub or {"modus": None}
         pzn = self.db.pzn_je_medikament(p["id"])
-        name = f"{p['name']} {p.get('nachname') or ''}".strip()
-        geb = ""
-        if p.get("geburtsdatum"):
-            geb = datetime.strptime(p["geburtsdatum"], "%Y-%m-%d").strftime("%d.%m.%Y")
+        name, geb = self._name_geb(p)
         betreff = f"Rezeptanforderung – {name}" + (f", geb. {geb}" if geb else "")
         zeilen = []
         for m in meds:
@@ -1698,14 +1720,14 @@ class Dienst:
                 teile.append("aut idem – bitte nicht austauschen")
             zeilen.append("• " + ", ".join(teile) + f" ({stand})")
         if urlaub["modus"] == "im_urlaub":
-            anrede = "Guten Tag"
+            anrede = "Guten Tag,"
             einleitung = (f"meine behandelnde Ärztin bzw. mein behandelnder Arzt, {arzt['name']}"
                           + (f" ({arzt['praxis']})" if arzt.get("praxis") else "")
                           + f", ist bis {self._datum(urlaub['bis'])} im Urlaub; Sie sind als Vertretung "
                           "angegeben. Bitte stellen Sie mir für folgende Medikamente ein neues Rezept aus:\n\n")
         else:
             du = bool(arzt.get("duzen"))
-            anrede = arzt["anrede"].strip() or ("Hallo" if du else "Guten Tag")
+            anrede = self._anrede(arzt, du)
             einleitung = ("bitte stell mir für folgende Medikamente ein neues Rezept aus:\n\n" if du else
                           "bitte stellen Sie mir für folgende Medikamente ein neues Rezept aus:\n\n")
             if urlaub["modus"] == "vorab":
@@ -1713,18 +1735,91 @@ class Dienst:
                               f"{self._datum(urlaub['bis'])} geschlossen ist, bitte ich schon jetzt um ein neues "
                               "Rezept, damit der Vorrat über diese Zeit reicht – für folgende Medikamente:\n\n")
         du = urlaub["modus"] != "im_urlaub" and bool(arzt.get("duzen"))
-        # Anrede wie eingetragen, nur das Satzzeichen am Ende setzt die App („Hallo Johannes!“ → „Hallo Johannes,“)
-        anrede = anrede.rstrip(" ,.;:!")
-        text = (f"{anrede},\n\n" + einleitung
+        text = (f"{anrede}\n\n" + einleitung
                 + "\n".join(zeilen) + "\n\n"
                 + (arzt["hinweis"].strip() + "\n\n" if (arzt.get("hinweis") or "").strip() else "")
-                + ("Danke dir!\n\nViele Grüße\n" if du else "Vielen Dank!\n\nMit freundlichen Grüßen\n")
-                # per du nur der Vorname – Name und Geburtsdatum stehen ohnehin im Betreff
-                + (p["name"] if du else name + (f"\ngeb. {geb}" if geb else "")
-                   + (f"\n{p['eigene_email']}" if p.get("eigene_email") else ""))
+                + self._gruss(p, du)
                 + "\n\n–\nDiese Anforderung wurde von meiner Medikamenten-App (Home Assistant) "
                   "aus dem aktuellen Vorrat erstellt.")
         return betreff, text
+
+    # --- Dokumente verschicken ------------------------------------------------
+
+    def unterlage_mail(self, p, u, arzt=None, nachricht=""):
+        """Betreff und Text, wenn ein Dokument an einen Arzt (oder eine freie Adresse) geht."""
+        name, geb = self._name_geb(p)
+        du = bool(arzt and arzt.get("duzen"))
+        betreff = f"{u['titel']} – {name}" + (f", geb. {geb}" if geb else "")
+        # „den Entlassbericht vom …“ – bei eigenem Titel „das Dokument „…“ vom …“
+        artikel = {"Entlassbericht": "den Entlassbericht", "Arztbrief": "den Arztbrief", "Befund": "den Befund",
+                   "Laborwerte": "die Laborwerte", "Bildgebung": "den Befund der Bildgebung",
+                   "Rezept": "das Rezept", "Überweisung": "die Überweisung"}
+        titel = artikel.get(u["titel"]) or f"das Dokument „{u['titel']}“"
+        was = f"{titel} vom {self._datum(u['datum'])}" + (f" ({u['quelle']})" if u.get("quelle") else "")
+        if du:
+            einleitung = f"anbei schicke ich dir {was} zur Kenntnis."
+            fragen = "Wenn du Fragen hast, melde dich gern."
+        else:
+            einleitung = f"anbei sende ich Ihnen {was} zur Kenntnis."
+            fragen = "Bei Fragen melden Sie sich gern."
+        nachricht = (nachricht or "").strip()
+        text = (f"{self._anrede(arzt, du)}\n\n{einleitung}\n\n"
+                + (nachricht + "\n\n" if nachricht else "")
+                + fragen + "\n\n" + self._gruss(p, du, dank=False))
+        return betreff, text
+
+    async def unterlage_senden(self, pers, uid, pdf, dateiname, aerzte=(), weitere="", nachricht="",
+                               nur_vorschau=False, test=False):
+        """Ein Dokument an mehrere Ärzte schicken – je Empfänger eine eigene Mail mit
+        passender Anrede (du/Sie). Gibt je Empfänger das Ergebnis zurück."""
+        p = self.konfig(pers)
+        u = self.db.unterlage(pers, uid)
+        if not u:
+            raise ValueError("Dokument nicht gefunden")
+        ziele = []
+        for aid in aerzte:
+            a = self.db.arzt(int(aid), pers)
+            if not a:
+                raise ValueError("Arzt nicht gefunden")
+            if not (a.get("email") or "").strip():
+                raise ValueError(f"Für {a['name']} ist keine E-Mail-Adresse eingetragen")
+            ziele.append((a["name"], a["email"].strip(), a))
+        for adr in re.split(r"[,;\s]+", weitere or ""):
+            if adr:
+                if not mail.ADRESSE.match(adr):
+                    raise ValueError(f"Ungültige E-Mail-Adresse: {adr}")
+                ziele.append(("", adr, None))
+        if not ziele:
+            raise ValueError("Bitte mindestens einen Empfänger wählen")
+        if nur_vorschau:
+            betreff, text = self.unterlage_mail(p, u, ziele[0][2], nachricht)
+            return {"betreff": betreff, "text": text, "an": ziele[0][1],
+                    "weitere": [z[1] for z in ziele[1:]], "kopie": p.get("eigene_email") or ""}
+        eigene = (p.get("eigene_email") or "").strip()
+        if test:
+            if not eigene:
+                raise ValueError("Bitte zuerst unter Profil die eigene E-Mail eintragen")
+            betreff, text = self.unterlage_mail(p, u, ziele[0][2], nachricht)
+            await mail.senden(self.o, [eigene], "TEST – " + betreff,
+                              text + f"\n\n────────────\nTEST: Diese Mail ginge an {ziele[0][1]}"
+                              + (f" (und je eine an {', '.join(z[1] for z in ziele[1:])})" if len(ziele) > 1 else "")
+                              + ". Es wurde nichts verschickt.", pdf=pdf, dateiname=dateiname)
+            return [{"an": eigene, "ok": True, "test": True}]
+        ergebnis = []
+        for name, adr, arzt in ziele:
+            betreff, text = self.unterlage_mail(p, u, arzt, nachricht)
+            zeit = self.text(self.jetzt())
+            try:
+                await mail.senden(self.o, [adr], betreff, text, pdf=pdf, dateiname=dateiname,
+                                  bcc=[eigene] if eigene else None, antwort_an=eigene or None)
+                self.db.versand_merken(pers, uid, zeit, name, adr, True)
+                ergebnis.append({"an": adr, "name": name, "ok": True})
+            except Exception as e:
+                fehler = mail.fehler_erklaeren(e)
+                self.db.versand_merken(pers, uid, zeit, name, adr, False, fehler)
+                ergebnis.append({"an": adr, "name": name, "ok": False, "fehler": fehler})
+                _LOGGER.error("Dokument „%s“ an %s: %s", u["titel"], adr, fehler)
+        return ergebnis
 
     async def rezept_test(self, pers):
         """Je Arzt eine Probe-Mail an die eigene Adresse – genau so, wie sie beim Arzt ankäme.

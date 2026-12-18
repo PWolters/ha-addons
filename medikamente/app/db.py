@@ -8,6 +8,7 @@ Home-Assistant-Benutzer zugeordnet.
 
 import json
 import os
+import shutil
 import sqlite3
 import threading
 
@@ -128,6 +129,29 @@ CREATE TABLE IF NOT EXISTS bestellungen (   -- verschickte Rezeptanforderungen
     medikamente TEXT NOT NULL,         -- JSON-Liste
     ok INTEGER NOT NULL DEFAULT 1,
     meldung TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS unterlagen (    -- Dokumente: Arztbriefe, Entlassberichte, Befunde …
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    person_id INTEGER NOT NULL,
+    titel TEXT NOT NULL,
+    art TEXT NOT NULL DEFAULT 'Sonstiges',
+    datum TEXT NOT NULL,                     -- Datum des Dokuments JJJJ-MM-TT
+    quelle TEXT NOT NULL DEFAULT '',         -- von wem, z. B. Krankenhaus Krefeld
+    seiten INTEGER NOT NULL DEFAULT 1,
+    groesse INTEGER NOT NULL DEFAULT 0,
+    angelegt TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS unterlagen_versand (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    unterlage_id INTEGER NOT NULL,
+    person_id INTEGER NOT NULL,
+    zeit TEXT NOT NULL,
+    an_name TEXT NOT NULL DEFAULT '',
+    an_email TEXT NOT NULL,
+    ok INTEGER NOT NULL DEFAULT 1,
+    fehler TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS freigaben (    -- Medikation für andere HA-Benutzer freigeben
@@ -521,6 +545,40 @@ class Datenbank:
         return self.alle("SELECT * FROM einnahmen WHERE status = 'offen' AND geplant = ? "
                          "AND person_id = ?", geplant, pers)
 
+    # --- Dokumente (Unterlagen) -------------------------------------------
+
+    def unterlagen(self, pers):
+        liste = self.alle("SELECT * FROM unterlagen WHERE person_id = ? ORDER BY datum DESC, id DESC", pers)
+        versand = {}
+        for v in self.alle("SELECT * FROM unterlagen_versand WHERE person_id = ? ORDER BY zeit", pers):
+            versand.setdefault(v["unterlage_id"], []).append(v)
+        for u in liste:
+            u["versand"] = versand.get(u["id"], [])
+        return liste
+
+    def unterlage(self, pers, uid):
+        return self.eine("SELECT * FROM unterlagen WHERE id = ? AND person_id = ?", uid, pers)
+
+    def unterlage_anlegen(self, pers, daten, jetzt):
+        return self.ausfuehren(
+            "INSERT INTO unterlagen (person_id, titel, art, datum, quelle, seiten, groesse, angelegt) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", pers, daten["titel"], daten["art"], daten["datum"],
+            daten["quelle"], daten.get("seiten", 1), daten.get("groesse", 0), jetzt)
+
+    def unterlage_setzen(self, pers, uid, **felder):
+        for k, v in felder.items():
+            if k in ("titel", "art", "datum", "quelle", "seiten", "groesse"):
+                self.ausfuehren(f"UPDATE unterlagen SET {k} = ? WHERE id = ? AND person_id = ?", v, uid, pers)
+
+    def unterlage_loeschen(self, pers, uid):
+        self.ausfuehren("DELETE FROM unterlagen_versand WHERE unterlage_id = ? AND person_id = ?", uid, pers)
+        return self.ausfuehren("DELETE FROM unterlagen WHERE id = ? AND person_id = ?", uid, pers)
+
+    def versand_merken(self, pers, uid, zeit, an_name, an_email, ok=True, fehler=""):
+        self.ausfuehren("INSERT INTO unterlagen_versand (unterlage_id, person_id, zeit, an_name, an_email, ok, "
+                        "fehler) VALUES (?, ?, ?, ?, ?, ?, ?)", uid, pers, zeit, an_name, an_email,
+                        1 if ok else 0, fehler[:300])
+
     # --- Freigaben --------------------------------------------------------
 
     def freigaben(self, pers):
@@ -637,6 +695,10 @@ class Datenbank:
                             "(SELECT id FROM aerzte WHERE person_id = ?)", pers)
             self.ausfuehren("DELETE FROM aerzte WHERE person_id = ?", pers)
             self.ausfuehren("DELETE FROM pzn WHERE person_id = ?", pers)
+            self.ausfuehren("DELETE FROM unterlagen_versand WHERE person_id = ?", pers)
+            anzahl["dokumente"] = self.ausfuehren("DELETE FROM unterlagen WHERE person_id = ?", pers)
+            shutil.rmtree(os.path.join(os.path.dirname(os.path.abspath(DB_DATEI)), "unterlagen", f"p{int(pers)}"),
+                          ignore_errors=True)
             anzahl["plan"] = self.ausfuehren(f"DELETE FROM plan WHERE id IN ({plan_ids})", pers)
             for m in self.alle("SELECT id FROM medikamente WHERE person_id = ? AND foto IS NOT NULL", pers):
                 self.foto_loeschen(m["id"])

@@ -600,13 +600,44 @@
         Vorrat um die gelöschten Einnahmen wieder auffüllen
       </label>
       <button class="gross gefahr" id="rVerlauf" style="font-size:17px">Verlauf löschen</button>
-      <button class="gross gefahr" id="rAlles" style="font-size:17px">Alles löschen (auch Medikamente &amp; Plan)</button>
+      <button class="gross gefahr" id="rAlles" style="font-size:17px">Alles löschen (auch Medikamente, Plan, Ärzte &amp; Dokumente)</button>
       <div class="meldung" id="rMeldung"></div>
     </div>
   </section>
 
   <!-- ================= MEHR ================= -->
   <section data-seite="mehr" hidden>
+    <div class="karte" id="ulKarte">
+      <h2>📁 Dokumente</h2>
+      <div class="info">Arztbriefe, Entlassberichte, Befunde – ablegen, ansehen und an Ärzte schicken.</div>
+      <button class="primaer schreiben" id="ulNeu" style="margin-top:10px">➕ Dokument hinzufügen</button>
+      <div id="ulFormular" hidden style="margin-top:12px;padding:12px;border:2px solid var(--blau, #039be5);border-radius:12px">
+        <input type="hidden" id="ulId">
+        <b id="ulFormTitel">Dokument hinzufügen</b>
+        <div class="reihe" style="margin-top:8px">
+          <label class="feld">Art <select id="ulArt"></select></label>
+          <label class="feld">Datum <input type="date" id="ulDatum"></label>
+        </div>
+        <label class="feld">Titel <input type="text" id="ulTitel" maxlength="120" placeholder="z. B. Entlassbericht"></label>
+        <label class="feld">Von <input type="text" id="ulQuelle" maxlength="120" placeholder="z. B. Krankenhaus Krefeld, Neurologie"></label>
+        <div id="ulDateien">
+          <div class="reihe">
+            <button id="ulFoto">📷 Seite fotografieren</button>
+            <button id="ulDatei">📄 PDF / Bilder wählen</button>
+          </div>
+          <input type="file" id="ulFotoInput" accept="image/*" capture="environment" hidden>
+          <input type="file" id="ulDateiInput" accept="application/pdf,image/*" multiple hidden>
+          <div id="ulAuswahl" class="info" style="margin-top:8px"></div>
+        </div>
+        <div class="reihe" style="margin-top:10px">
+          <button class="primaer" id="ulSpeichern">Speichern</button>
+          <button id="ulAbbrechen">Abbrechen</button>
+        </div>
+        <div class="meldung" id="ulFormMeldung"></div>
+      </div>
+      <div id="ulListe" style="margin-top:12px"></div>
+      <div class="meldung" id="ulMeldung"></div>
+    </div>
     <div class="karte">
       <h2>Medikationsplan</h2>
       <div class="info">Alle Medikamente mit Einnahmezeiten und Mengen auf einer Seite – zum Ausdrucken, Mitnehmen oder Verschicken.</div>
@@ -767,7 +798,7 @@ async function api(methode, pfad, body) {
   return j;
 }
 function melden(id, text, fehler) {
-  const el = $(id); el.textContent = text; el.className = "meldung " + (fehler ? "fehler" : "ok");
+  const el = typeof id === "string" ? $(id) : id; el.textContent = text; el.className = "meldung " + (fehler ? "fehler" : "ok");
   if (!fehler) setTimeout(() => { if (el.textContent === text) el.textContent = ""; }, 4000);
 }
 
@@ -777,7 +808,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden && kam
 function zeige(tab) {
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("aktiv", b.dataset.tab === tab));
   document.querySelectorAll("section[data-seite]").forEach(s => s.hidden = s.dataset.seite !== tab);
-  ({heute: ladeHeute, tagebuch: ladeTagebuch, medikamente: ladeMedikamente, plan: ladePlan, mehr: () => {}, einstellungen: ladeEinstellungen})[tab]();
+  ({heute: ladeHeute, tagebuch: ladeTagebuch, medikamente: ladeMedikamente, plan: ladePlan, mehr: ladeUnterlagen, einstellungen: ladeEinstellungen})[tab]();
   window.scrollTo(0, 0);
 }
 
@@ -2065,11 +2096,185 @@ async function zuruecksetzen(alles) {
     const j = await api("POST", "api/zuruecksetzen", {alles, vorrat_zurueck: $("rVorrat").checked,
                                                       bestaetigung: eingabe.trim().toUpperCase()});
     melden("rMeldung", `Gelöscht: ${j.anzahl.einnahmen} Einnahmen, ${j.anzahl.tagebuch} Tagebucheinträge` +
-      (alles ? `, ${j.anzahl.medikamente} Medikamente, ${j.anzahl.plan} Planzeiten` : ""));
+      (alles ? `, ${j.anzahl.medikamente} Medikamente, ${j.anzahl.plan} Planzeiten, ${j.anzahl.dokumente || 0} Dokumente` : ""));
   } catch (e) { melden("rMeldung", e.message, true); }
 }
 $("rVerlauf").onclick = () => zuruecksetzen(false);
 $("rAlles").onclick = () => zuruecksetzen(true);
+
+// ---------------- Dokumente (Arztbriefe, Entlassberichte …) ----------------
+let ulDaten = null, ulSeiten = [], ulSendenFuer = null;
+const UL_ZEIT = (z) => new Date(z).toLocaleString("de-DE", {day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit"});
+const datumDE = (d) => d ? d.split("-").reverse().join(".") : "";
+
+async function ladeUnterlagen() {
+  try { ulDaten = await api("GET", "api/unterlagen"); } catch (e) { melden("ulMeldung", e.message, true); return; }
+  if (!$("ulArt").options.length)
+    $("ulArt").innerHTML = ulDaten.arten.map(a => `<option>${esc(a)}</option>`).join("");
+  $("ulListe").innerHTML = ulDaten.unterlagen.length ? ulDaten.unterlagen.map(u => `
+    <div class="gruppe" data-ul="${u.id}">
+      <div><b>${esc(u.titel)}</b></div>
+      <div class="info">${esc(u.art)} · ${datumDE(u.datum)}${u.quelle ? " · " + esc(u.quelle) : ""} · ${u.seiten} ${u.seiten === 1 ? "Seite" : "Seiten"}</div>
+      ${u.versand.map(v => `<div class="info"${v.ok ? "" : " style='color:#c62828'"}>${v.ok ? "📧" : "⚠️"} ${v.ok ? "an" : "nicht an"} ${esc(v.an_name || v.an_email)} · ${UL_ZEIT(v.zeit)}${v.ok ? "" : " – " + esc(v.fehler)}</div>`).join("")}
+      <div class="reihe" style="margin-top:8px">
+        <button class="klein" data-ul-ansehen="${u.id}">👁 Ansehen</button>
+        <button class="klein schreiben" data-ul-senden="${u.id}">📧 Senden</button>
+        <button class="klein schreiben" data-ul-bearbeiten="${u.id}">✏️</button>
+        <button class="klein gefahr schreiben" data-ul-loeschen="${u.id}">🗑</button>
+      </div>
+      <div class="ulSenden" hidden></div>
+    </div>`).join("") : `<div class="info">Noch keine Dokumente abgelegt.</div>`;
+  $("ulListe").querySelectorAll("[data-ul-ansehen]").forEach(b => b.onclick = () => unterlageOeffnen(Number(b.dataset.ulAnsehen)));
+  $("ulListe").querySelectorAll("[data-ul-senden]").forEach(b => b.onclick = () => sendenPanel(Number(b.dataset.ulSenden)));
+  $("ulListe").querySelectorAll("[data-ul-bearbeiten]").forEach(b => b.onclick = () => ulFormular(ulDaten.unterlagen.find(u => u.id === Number(b.dataset.ulBearbeiten))));
+  $("ulListe").querySelectorAll("[data-ul-loeschen]").forEach(b => b.onclick = async () => {
+    const u = ulDaten.unterlagen.find(x => x.id === Number(b.dataset.ulLoeschen));
+    if (!await bestaetigen(`<b>${esc(u.titel)}</b> löschen? Das Dokument ist danach weg.`, "Löschen", true)) return;
+    try { await api("DELETE", `api/unterlagen/${u.id}`); ladeUnterlagen(); } catch (e) { melden("ulMeldung", e.message, true); }
+  });
+}
+
+function ulFormular(u) {
+  ulSeiten = [];
+  $("ulId").value = u ? u.id : "";
+  $("ulFormTitel").textContent = u ? "Dokument bearbeiten" : "Dokument hinzufügen";
+  $("ulArt").value = u ? u.art : "Entlassbericht";
+  $("ulTitel").value = u ? u.titel : "";
+  $("ulDatum").value = u ? u.datum : iso(new Date());
+  $("ulQuelle").value = u ? u.quelle : "";
+  $("ulDateien").hidden = !!u;
+  $("ulFormMeldung").textContent = "";
+  ulAuswahlZeigen();
+  $("ulFormular").hidden = false;
+  $("ulFormular").scrollIntoView({behavior: "smooth", block: "start"});
+}
+function ulAuswahlZeigen() {
+  const pdf = ulSeiten.find(f => f.type === "application/pdf" || /\.pdf$/i.test(f.name));
+  $("ulAuswahl").innerHTML = !ulSeiten.length ? "Noch nichts ausgewählt – Papier Seite für Seite fotografieren oder ein PDF wählen." :
+    (pdf ? `📄 ${esc(pdf.name)}` : `📷 ${ulSeiten.length} ${ulSeiten.length === 1 ? "Seite" : "Seiten"} – werden zu einem PDF zusammengefügt`) +
+    ` <button class="klein" id="ulLeeren" style="padding:2px 8px;min-height:0">✕</button>`;
+  if ($("ulLeeren")) $("ulLeeren").onclick = () => { ulSeiten = []; ulAuswahlZeigen(); };
+}
+$("ulNeu").onclick = () => ulFormular(null);
+$("ulAbbrechen").onclick = () => { $("ulFormular").hidden = true; ulSeiten = []; };
+$("ulArt").onchange = () => {
+  // Titel aus der Art vorschlagen, solange er nicht selbst geändert wurde
+  if (!$("ulTitel").value || ulDaten.arten.includes($("ulTitel").value)) $("ulTitel").value = $("ulArt").value;
+};
+$("ulFoto").onclick = () => $("ulFotoInput").click();
+$("ulDatei").onclick = () => $("ulDateiInput").click();
+$("ulFotoInput").onchange = () => { ulSeiten.push(...$("ulFotoInput").files); $("ulFotoInput").value = ""; ulAuswahlZeigen(); };
+$("ulDateiInput").onchange = () => { ulSeiten.push(...$("ulDateiInput").files); $("ulDateiInput").value = ""; ulAuswahlZeigen(); };
+$("ulSpeichern").onclick = async () => {
+  const id = $("ulId").value;
+  const felder = {art: $("ulArt").value, titel: $("ulTitel").value.trim() || $("ulArt").value,
+                  datum: $("ulDatum").value, quelle: $("ulQuelle").value.trim()};
+  $("ulSpeichern").disabled = true;
+  try {
+    if (id) {
+      await api("PUT", `api/unterlagen/${id}`, felder);
+    } else {
+      if (!ulSeiten.length) throw new Error("Bitte erst fotografieren oder eine Datei wählen");
+      melden("ulFormMeldung", "Wird hochgeladen …");
+      const fd = new FormData();
+      Object.entries(felder).forEach(([k, v]) => fd.append(k, v));
+      ulSeiten.forEach((f, i) => fd.append("datei", f, f.name || `seite-${i + 1}.jpg`));
+      const r = await fetch("api/unterlagen", {method: "POST", body: fd});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.meldung || `HTTP ${r.status}`);
+    }
+    $("ulFormular").hidden = true; ulSeiten = [];
+    melden("ulMeldung", id ? "Gespeichert" : "Dokument abgelegt");
+    await ladeUnterlagen();
+  } catch (e) { melden("ulFormMeldung", e.message, true); }
+  $("ulSpeichern").disabled = false;
+};
+
+async function unterlageOeffnen(uid) {
+  try {
+    melden("ulMeldung", "Wird geöffnet …");
+    const a = await api("GET", `api/unterlagen/${uid}/ansicht`);
+    const r = await fetch(`unterlagen/${uid}/dokument.pdf`);
+    if (!r.ok) throw new Error(`PDF: HTTP ${r.status}`);
+    if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+    pdfDatei = new File([await r.blob()], a.dateiname, {type: "application/pdf"});
+    pdfUrl = URL.createObjectURL(pdfDatei);
+    dok = {id: uid, druckUrl: `api/unterlagen/${uid}/drucken`};
+    $("pdfSeiten").innerHTML = a.seiten.map(s => `<img src="${mitPerson(`unterlagen/${uid}/${s}`)}" alt="Seite">`).join("");
+    $("pdfDrucken").hidden = !ulDaten.drucken;
+    $("pdfMailen").hidden = true;
+    $("pdfMail").hidden = true; $("pdfMeldung").textContent = "";
+    $("pdfAnsicht").hidden = false;
+    $("ulMeldung").textContent = "";
+  } catch (e) { melden("ulMeldung", e.message, true); }
+}
+
+function sendenPanel(uid) {
+  const u = ulDaten.unterlagen.find(x => x.id === uid);
+  const box = document.querySelector(`[data-ul="${uid}"] .ulSenden`);
+  document.querySelectorAll(".ulSenden").forEach(x => { if (x !== box) { x.hidden = true; x.innerHTML = ""; } });
+  if (!box.hidden) { box.hidden = true; box.innerHTML = ""; return; }
+  ulSendenFuer = uid;
+  const schonAn = new Set(u.versand.filter(v => v.ok).map(v => v.an_email.toLowerCase()));
+  const mitMail = ulDaten.aerzte.filter(a => a.email);
+  box.innerHTML = `<div style="margin-top:10px;padding:12px;border:2px solid var(--blau, #039be5);border-radius:12px">
+    <b>„${esc(u.titel)}“ verschicken an</b>
+    ${!ulDaten.mailen ? `<div class="info" style="color:#c62828">E-Mail-Versand ist noch nicht eingerichtet (Einstellen → E-Mail-Versand).</div>` : ""}
+    <div style="margin:8px 0">${mitMail.length ? mitMail.map(a => `<label class="schalter"><input type="checkbox" value="${a.id}">
+      <span>${esc(a.name)}${a.praxis || schonAn.has(a.email.toLowerCase()) ? `<br><span class="info">${[a.praxis ? esc(a.praxis) : "",
+        schonAn.has(a.email.toLowerCase()) ? "📧 schon geschickt" : ""].filter(Boolean).join(" · ")}</span>` : ""}</span></label>`).join("")
+      : `<div class="info">Noch keine Ärzte mit E-Mail im Ärzte-Stamm (Vorrat → Ärzte &amp; Rezepte).</div>`}</div>
+    <label class="feld">Weitere Adresse (optional) <input type="email" class="ulWeitere" autocapitalize="off" placeholder="z. B. praxis@beispiel.de"></label>
+    <label class="feld">Persönliche Zeilen (optional) <textarea class="ulNachricht" rows="3" placeholder="z. B. Termin zur Nachkontrolle ist am 8. Januar."></textarea></label>
+    <div class="info">Vorschau (je Arzt eine eigene Mail mit passender Anrede, PDF im Anhang):</div>
+    <pre class="ulVorschau" style="white-space:pre-wrap;font:inherit;font-size:14px;background:#f5f5f5;color:#222;padding:10px;border-radius:8px;max-height:320px;overflow:auto">Bitte Empfänger wählen.</pre>
+    <div class="reihe">
+      <button class="primaer ulJetzt">📧 Jetzt senden</button>
+      <button class="ulTest">🧪 Test an mich</button>
+      <button class="ulZu">Abbrechen</button>
+    </div>
+    <div class="meldung ulMeld"></div></div>`;
+  box.hidden = false;
+  const auswahl = () => ({aerzte: [...box.querySelectorAll("input[type=checkbox]:checked")].map(c => Number(c.value)),
+                          weitere: box.querySelector(".ulWeitere").value.trim(),
+                          nachricht: box.querySelector(".ulNachricht").value});
+  let zeitgeber = null;
+  const vorschau = async () => {
+    const a = auswahl();
+    if (!a.aerzte.length && !a.weitere) { box.querySelector(".ulVorschau").textContent = "Bitte Empfänger wählen."; return; }
+    try {
+      const v = (await api("POST", `api/unterlagen/${uid}/senden`, {...a, vorschau: true})).ergebnis;
+      box.querySelector(".ulVorschau").textContent = `An: ${v.an}${v.weitere.length ? `\n(dazu je eine eigene Mail an ${v.weitere.join(", ")})` : ""}${v.kopie ? `\nKopie an: ${v.kopie}` : ""}\nBetreff: ${v.betreff}\nAnhang: 📎 ${ulDateiname(u)}\n\n${v.text}`;
+    } catch (e) { box.querySelector(".ulVorschau").textContent = e.message; }
+  };
+  box.querySelectorAll("input[type=checkbox]").forEach(c => c.onchange = vorschau);
+  [box.querySelector(".ulWeitere"), box.querySelector(".ulNachricht")].forEach(x => x.oninput = () => {
+    clearTimeout(zeitgeber); zeitgeber = setTimeout(vorschau, 500); });
+  box.querySelector(".ulZu").onclick = () => { box.hidden = true; box.innerHTML = ""; };
+  const los = async (test) => {
+    const a = auswahl(), meld = box.querySelector(".ulMeld");
+    if (!a.aerzte.length && !a.weitere) { melden(meld, "Bitte Empfänger wählen", true); return; }
+    box.querySelectorAll("button").forEach(b => b.disabled = true);
+    try {
+      const e = (await api("POST", `api/unterlagen/${uid}/senden`, {...a, test})).ergebnis;
+      if (test) { melden(meld, `Test an ${e[0].an} geschickt – so käme die Mail an.`); }
+      else {
+        const fehler = e.filter(x => !x.ok);
+        await ladeUnterlagen();
+        melden("ulMeldung", fehler.length ? `Nicht verschickt an ${fehler.map(x => x.name || x.an).join(", ")}: ${fehler[0].fehler}`
+          : `Verschickt an ${e.map(x => x.name || x.an).join(", ")}`, !!fehler.length);
+        return;
+      }
+    } catch (err) { melden(meld, err.message, true); }
+    box.querySelectorAll("button").forEach(b => b.disabled = false);
+  };
+  box.querySelector(".ulJetzt").onclick = () => los(false);
+  box.querySelector(".ulTest").onclick = () => los(true);
+  box.scrollIntoView({behavior: "smooth", block: "nearest"});
+}
+function ulDateiname(u) {
+  return `${u.datum} ${u.titel}`.replace(/[^\wäöüÄÖÜß .,()+-]/g, "_").trim().slice(0, 90) + ".pdf";
+}
 
 // ---------------- Bericht & Test ----------------
 function iso(d) { return d.toLocaleDateString("sv-SE"); }
@@ -2116,7 +2321,7 @@ document.querySelectorAll("[data-plan-pdf]").forEach(b => b.onclick = () =>
 $("pdfTeilen").onclick = () => pdfTeilen().catch(e => melden("pdfMeldung", e.message, true));
 $("pdfDrucken").onclick = async () => {
   if (!await bestaetigen("An den Drucker senden?", "Drucken")) return;
-  try { const j = await api("POST", `api/dokument/${dok.id}/drucken`, {}); melden("pdfMeldung", j.meldung); }
+  try { const j = await api("POST", dok.druckUrl || `api/dokument/${dok.id}/drucken`, {}); melden("pdfMeldung", j.meldung); }
   catch (e) { melden("pdfMeldung", e.message, true); }
 };
 $("pdfMailen").onclick = () => {

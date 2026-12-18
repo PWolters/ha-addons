@@ -28,7 +28,7 @@ Beispieldaten.
 7. [Medikamente und Vorrat](#7-medikamente-und-vorrat)
 8. [Ärzte und Rezepte](#8-ärzte-und-rezepte)
 9. [Der Einnahmeplan](#9-der-einnahmeplan)
-10. [Medikationsplan und Arztbericht](#10-medikationsplan-und-arztbericht)
+10. [Medikationsplan, Arztbericht und Dokumente](#10-medikationsplan-arztbericht-und-dokumente)
 11. [Mehrere Personen und Master](#11-mehrere-personen-und-master)
 12. [Alle Einstellungen](#12-alle-einstellungen)
 13. [Häufige Fragen](#13-häufige-fragen)
@@ -575,7 +575,7 @@ direkt der Medikationsplan.
 
 ---
 
-## 10. Medikationsplan und Arztbericht
+## 10. Medikationsplan, Arztbericht und Dokumente
 
 <img src="bilder/bericht_tab.png" width="320" alt="Bericht">
 
@@ -631,6 +631,28 @@ Für einen Zeitraum (Von/Bis oder 7 Tage, 14 Tage, 30 Tage, 3 Monate):
 - alle Einnahmen einzeln und die Notizen
 
 ---
+
+### 📁 Dokumente
+
+Im Reiter **Bericht** oben: Arztbriefe, Entlassberichte, Befunde ablegen,
+ansehen und an Ärzte schicken.
+
+1. **➕ Dokument hinzufügen** – Art (Entlassbericht, Arztbrief, Befund …),
+   Datum, Titel und „Von“ (z. B. *Krankenhaus Krefeld, Neurologie*).
+2. Papier mit **📷 Seite fotografieren** Seite für Seite aufnehmen – die Fotos
+   werden zu einem PDF zusammengefügt (gerade gedreht, ohne Standortdaten).
+   Oder mit **📄 PDF / Bilder wählen** ein PDF aus Dateien bzw. Fotos aus der
+   Mediathek nehmen.
+3. **📧 Senden** – einen oder mehrere Ärzte aus dem Ärzte-Stamm ankreuzen (und
+   bei Bedarf eine weitere Adresse), optional ein paar persönliche Zeilen.
+   Jeder Arzt bekommt eine eigene Mail mit passender Anrede – per du, wenn beim
+   Arzt „Wir duzen uns“ gesetzt ist – und das PDF im Anhang; eine Kopie geht
+   an die eigene Adresse. **🧪 Test an mich** zeigt vorher, wie sie ankommt.
+
+Unter jedem Dokument steht, wann es an wen ging (⚠️ rot, wenn es nicht
+geklappt hat). **👁 Ansehen** zeigt die Seiten, von dort lässt es sich teilen
+oder drucken. Die Dokumente liegen in Home Assistant unter
+`/data/unterlagen` und sind damit Teil der normalen Datensicherung.
 
 ## 11. Mehrere Personen und Master
 
