@@ -1,5 +1,5 @@
 name: Mail-Thread-Merger
-version: "0.2.0"
+version: "0.2.1"
 slug: mail_thread_merger
 description: Zitierte Mail-Verläufe (.eml) als eine chronologische PDF, ohne Dubletten – Download oder Ablage in Paperless-ngx · Merges quoted e-mail threads (.eml) into one chronological PDF without duplicates – download or store in Paperless-ngx
 url: https://github.com/PWolters/ha-addons/tree/main/mail_thread_merger
