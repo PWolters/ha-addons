@@ -1,0 +1,39 @@
+configuration:
+  david_server:
+    name: David-Server
+    description: IP-Adresse oder Name
+  david_port:
+    name: IMAP-Port
+    description: 'Üblich: 143, mit SSL 993'
+  david_verschluesselung:
+    name: Verschlüsselung zu David
+    description: keine, starttls oder ssl
+  zertifikat_pruefen:
+    name: Zertifikat prüfen
+    description: Ausschalten bei selbst signiertem Zertifikat
+  ordner:
+    name: Überwachte Ordner
+    description: 'Je Ordner: name, benutzer, passwort; optional imap_ordner, tags, dokumenttyp, korrespondent'
+  intervall_sekunden:
+    name: Prüfabstand in Sekunden
+  nach_export:
+    name: Nach dem Export
+    description: behalten oder loeschen. Gelöscht wird erst nach Bestätigung durch Paperless
+  nur_ab:
+    name: Nur Mails ab
+    description: JJJJ-MM-TT, leer = alle vorhandenen
+  gotenberg_url:
+    name: Gotenberg-Adresse
+  paperless_url:
+    name: Paperless-ngx-Adresse
+  paperless_token:
+    name: Paperless-API-Token
+    description: In Paperless unter Mein Profil
+  externe_bilder:
+    name: Externe Bilder laden
+    description: Aus = Zählpixel melden nichts an den Absender
+  original_einbetten:
+    name: Original-Mail einbetten
+    description: Legt die vollständige .eml als Dateianhang in die PDF (empfohlen für E-Rechnungen)
+  log_level:
+    name: Protokollstufe
