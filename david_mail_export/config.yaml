@@ -1,0 +1,54 @@
+name: David Mail-Export
+version: "0.1.0"
+slug: david_mail_export
+description: Überwacht Tobit-David-Ordner und legt jede E-Mail samt PDF-Anhängen als eine PDF in Paperless-ngx ab · Watches Tobit David folders and stores each e-mail including its PDF attachments as one PDF in Paperless-ngx
+url: https://github.com/PWolters/ha-addons/tree/main/david_mail_export
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: application
+boot: auto
+homeassistant_api: true
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:email-arrow-right-outline
+panel_title: David-Export
+watchdog: tcp://[HOST]:[PORT:8099]
+options:
+  david_server: ""
+  david_port: 143
+  david_verschluesselung: keine
+  zertifikat_pruefen: true
+  ordner: []
+  intervall_sekunden: 60
+  nach_export: behalten
+  nur_ab: ""
+  gotenberg_url: http://55eca821-tika-gotenberg:3000
+  paperless_url: http://55eca821-paperless-ngx
+  paperless_token: ""
+  externe_bilder: false
+  original_einbetten: true
+  log_level: info
+schema:
+  david_server: str
+  david_port: port
+  david_verschluesselung: list(keine|starttls|ssl)
+  zertifikat_pruefen: bool
+  ordner:
+    - name: str
+      benutzer: str
+      passwort: password
+      imap_ordner: str?
+      tags: str?
+      dokumenttyp: str?
+      korrespondent: str?
+  intervall_sekunden: int(15,86400)
+  nach_export: list(behalten|loeschen)
+  nur_ab: match(^(\d{4}-\d{2}-\d{2})?$)?
+  gotenberg_url: str
+  paperless_url: str
+  paperless_token: password
+  externe_bilder: bool
+  original_einbetten: bool
+  log_level: list(debug|info|warning|error)

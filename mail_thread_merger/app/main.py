@@ -91,6 +91,22 @@ def process():
         return jsonify({"error": f"Unerwarteter Fehler: {e}"}), 500
 
 
+def paperless_id(base: str, headers: dict, art: str, wert: str) -> str:
+    """Paperless erwartet Nummern statt Namen. Unbekannte Namen werden angelegt."""
+    wert = wert.strip()
+    if wert.isdigit():
+        return wert
+    url = f"{base}/api/{art}/"
+    resp = requests.get(url, headers=headers, params={"name__iexact": wert}, timeout=30)
+    resp.raise_for_status()
+    treffer = resp.json().get("results", [])
+    if not treffer:
+        resp = requests.post(url, headers=headers, json={"name": wert}, timeout=30)
+        resp.raise_for_status()
+        return str(resp.json()["id"])
+    return str(treffer[0]["id"])
+
+
 @app.route("/api/paperless-upload", methods=["POST"])
 def paperless_upload():
     """Nimmt eine fertige PDF (Base64) entgegen und lädt sie in Paperless-ngx hoch."""
@@ -106,16 +122,18 @@ def paperless_upload():
     filename = data.get("filename", "Mail_Konversation.pdf")
     title = data.get("title", filename)
 
-    url = opts["paperless_url"].rstrip("/") + "/api/documents/post_document/"
+    base = opts["paperless_url"].rstrip("/")
+    url = base + "/api/documents/post_document/"
     headers = {"Authorization": f"Token {opts['paperless_token']}"}
     files = {"document": (filename, pdf_bytes, "application/pdf")}
     form = {"title": title}
-    if opts.get("paperless_tag"):
-        form["tags"] = opts["paperless_tag"]
-    if opts.get("paperless_document_type"):
-        form["document_type"] = opts["paperless_document_type"]
 
     try:
+        if opts.get("paperless_tag"):
+            form["tags"] = paperless_id(base, headers, "tags", opts["paperless_tag"])
+        if opts.get("paperless_document_type"):
+            form["document_type"] = paperless_id(base, headers, "document_types",
+                                                 opts["paperless_document_type"])
         resp = requests.post(url, headers=headers, files=files, data=form, timeout=30)
         resp.raise_for_status()
     except requests.RequestException as e:

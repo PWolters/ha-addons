@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.1
+- Ablage in Paperless-ngx mit Tag oder Dokumenttyp repariert: Namen werden jetzt in die von Paperless erwarteten Nummern übersetzt, fehlende werden angelegt
+
 ## 0.2.0
 - Neu im Repository **Peter Wolters** (vorher lokales Add-on)
 - Outlook-Zitatköpfe auch auf Englisch und Niederländisch (`From/Sent/To/Subject`, `Van/Verzonden/Aan/Onderwerp`), optionale `Cc`-Zeile
