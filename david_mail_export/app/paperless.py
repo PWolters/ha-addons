@@ -21,6 +21,9 @@ class Paperless:
         try:
             r = self.s.request(methode, self.url + pfad, allow_redirects=False, **kw)
         except requests.RequestException as e:
+            if "resolve" in str(e):
+                raise PaperlessWeg(f"Der Name in {self.url} ist nicht bekannt. Läuft die "
+                                   "Paperless-App, und stimmt die Adresse?") from e
             raise PaperlessWeg(f"Paperless unter {self.url} nicht erreichbar: {e}") from e
         if r.status_code in (401, 403):
             raise PaperlessWeg(f"Paperless lehnt den Token ab ({r.status_code}): {r.text[:200]}")

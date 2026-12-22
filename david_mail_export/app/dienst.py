@@ -146,10 +146,10 @@ class Dienst:
         try:
             self.paperless.pruefen()
             self.offene_pruefen()
-            self.zustand["paperless"] = ""
         except (PaperlessWeg, RuntimeError) as e:
-            self._neuer_zustand("paperless", str(e))
+            self._neuer_zustand(self.zustand, "paperless", "Paperless", str(e))
             return
+        self._neuer_zustand(self.zustand, "paperless", "Paperless", "")
         for ordner in self.o["ordner"]:
             try:
                 fehler = self.quelle_pruefen(ordner)
@@ -158,16 +158,17 @@ class Dienst:
             except Exception as e:
                 log.exception("[%s] Unerwarteter Fehler", ordner["name"])
                 fehler = f"Unerwarteter Fehler: {e}"
-            self._neuer_zustand(ordner["name"], fehler)
+            self._neuer_zustand(self.zustand["quellen"], ordner["name"],
+                                f"Ordner {ordner['name']}", fehler)
 
-    def _neuer_zustand(self, name: str, fehler: str):
+    @staticmethod
+    def _neuer_zustand(ziel: dict, schluessel: str, name: str, fehler: str):
         """Fehler nur beim ersten Auftreten protokollieren, nicht jede Minute."""
-        ziel = self.zustand if name == "paperless" and fehler else self.zustand["quellen"]
-        if fehler and ziel.get(name) != fehler:
+        if fehler and ziel.get(schluessel) != fehler:
             log.error("[%s] %s", name, fehler)
-        elif not fehler and ziel.get(name):
+        elif not fehler and ziel.get(schluessel):
             log.info("[%s] wieder in Ordnung", name)
-        ziel[name] = fehler
+        ziel[schluessel] = fehler
 
     def dauerlauf(self):
         while True:

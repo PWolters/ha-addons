@@ -1,5 +1,5 @@
 name: David Mail-Export
-version: "0.1.0"
+version: "0.1.1"
 slug: david_mail_export
 description: Überwacht Tobit-David-Ordner und legt jede E-Mail samt PDF-Anhängen als eine PDF in Paperless-ngx ab · Watches Tobit David folders and stores each e-mail including its PDF attachments as one PDF in Paperless-ngx
 url: https://github.com/PWolters/ha-addons/tree/main/david_mail_export
