@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.36.3
+- Apple Health: Schlüssel kann jetzt **direkt in der URL** stehen (`…/api/health/<Schlüssel>`) – kein Header mehr nötig; die App zeigt diese URL zum Kopieren
+- Header-Schlüssel wird in jedem Header gesucht, egal wie er heißt; die Fehlermeldung nennt die tatsächlich empfangenen Header
+
 ## 1.36.2
 - Apple Health verbinden: Doppelt tippen erzeugt keinen zweiten Schlüssel mehr (der zuerst kopierte galt dann nicht); neuer Schlüssel nur noch über „Neuen Schlüssel erzeugen“
 - Karte zeigt den letzten abgelehnten Versuch mit Grund und Anfang/Ende des gültigen Schlüssels zum Vergleichen

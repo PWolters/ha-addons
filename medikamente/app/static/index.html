@@ -1225,9 +1225,9 @@ async function ladeGesundheit() {
   if (z.token) {
     $("ghSchritte").innerHTML = `<ol class="info" style="padding-left:20px;line-height:1.7">
       <li>App <b>Health Auto Export</b> (iPhone) → <b>Automations</b> → neue Automation, Typ <b>REST API</b>.</li>
-      <li><b>URL</b>: ${z.url ? `<code>${esc(z.url)}</code> <button class="klein" data-kopie="${esc(z.url)}">Kopieren</button>`
-        : `<span style="color:#c62828">Port 8098 ist in der Add-on-Konfiguration (Netzwerk) abgeschaltet – bitte einschalten.</span>`}</li>
-      <li><b>Headers</b>: Key <code>Authorization</code>, Value <code style="word-break:break-all">Bearer ${esc(z.token)}</code> <button class="klein" data-kopie="Bearer ${esc(z.token)}">Kopieren</button></li>
+      <li><b>URL</b> – mit Schlüssel, dann ist kein Header nötig:<br>${z.url_mit_schluessel ? `<code style="word-break:break-all">${esc(z.url_mit_schluessel)}</code> <button class="klein" data-kopie="${esc(z.url_mit_schluessel)}">Kopieren</button>`
+        : `<span style="color:#c62828">Port 8098 ist in der Add-on-Konfiguration (Netzwerk) abgeschaltet – bitte einschalten.</span>`}
+        <div style="font-size:13px">Alternativ URL <code>${esc(z.url || "")}</code> und Header <code>Authorization</code> = <code style="word-break:break-all">Bearer ${esc(z.token)}</code> <button class="klein" data-kopie="Bearer ${esc(z.token)}">Kopieren</button></div></li>
       <li><b>Export Format</b>: JSON · <b>Data Type</b>: Health Metrics · auswählen: <i>Walking Speed, Walking Step Length, Walking Double Support Percentage, Walking Asymmetry Percentage, Step Count, Heart Rate</i>.</li>
       <li><b>Date Range</b>: z. B. die letzten 7 Tage, <b>Sync Cadence</b> stündlich. Doppelte Werte ignoriert die App.</li>
       <li>Das iPhone muss im selben Netz wie Home Assistant sein (oder per VPN). Health-Daten liest iOS nur bei entsperrtem iPhone – gesendet wird also, wenn du es benutzt.</li>

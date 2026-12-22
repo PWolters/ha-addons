@@ -59,19 +59,27 @@ def health_app_erstellen(d):
         wert = re.sub(r"[\s\u200b-\u200f\u2060\ufeff\"'„“”‚‘’«»]", "", wert or "")
         return re.sub(r"^(bearer|token)[:=]?", "", wert, flags=re.I)
 
+    STANDARD_HEADER = {"host", "content-type", "content-length", "accept", "accept-encoding", "accept-language",
+                       "user-agent", "connection", "cookie", "x-forwarded-for", "x-real-ip"}
+
     async def empfangen(request):
-        kandidaten = [request.headers.get(k, "") for k in ("Authorization", "X-Api-Key", "Token", "X-Token")]
-        kandidaten.append(request.query.get("token", ""))
+        # Den Schlüssel in jedem Header suchen – Health Auto Export übernimmt den Namen so,
+        # wie er getippt wurde (z. B. „Authorization “ mit Leerzeichen oder „authorisation“)
+        kandidaten = [v for k, v in request.headers.items() if k.lower() not in STANDARD_HEADER]
+        kandidaten += [request.query.get("token", ""), request.match_info.get("token", "")]
         token = next((t for t in map(bereinigen, kandidaten) if d.db.gesundheit_person(t)), None)
         if not token:
-            gesendet = [k for k in ("Authorization", "X-Api-Key", "Token", "X-Token") if request.headers.get(k)]
-            if not gesendet and not request.query.get("token"):
-                grund = "Kein Schlüssel gesendet – unter Headers „Authorization“ mit „Bearer <Schlüssel>“ eintragen"
+            eigene = [k for k in request.headers if k.lower() not in STANDARD_HEADER]
+            if not eigene and not request.query.get("token") and not request.match_info.get("token"):
+                grund = ("Kein Schlüssel gesendet – in Health Auto Export unter „Headers“ einen Eintrag mit "
+                         "Key „Authorization“ und Value „Bearer <Schlüssel>“ anlegen (und speichern)")
             else:
-                roh = bereinigen(next(request.headers.get(k) for k in gesendet) if gesendet else request.query["token"])
-                grund = (f"Schlüssel passt nicht (empfangen: {roh[:4]}…{roh[-4:]}, {len(roh)} Zeichen) – "
-                         "in der App unter Tagebuch → Bewegung & Medikation neu kopieren")
-            _LOGGER.warning("Health-Empfang von %s abgelehnt: %s", request.remote, grund)
+                roh = bereinigen(request.headers.get(eigene[0]) if eigene
+                                 else request.query.get("token") or request.match_info.get("token"))
+                grund = (f"Schlüssel passt nicht (Header {', '.join(eigene) or 'token'}: {roh[:4]}…{roh[-4:]}, "
+                         f"{len(roh)} Zeichen) – in der App unter Tagebuch → Bewegung & Medikation neu kopieren")
+            _LOGGER.warning("Health-Empfang von %s abgelehnt: %s (Header: %s)", request.remote, grund,
+                            ", ".join(request.headers.keys()))
             d.health_abgelehnt = {"zeit": d.text(d.jetzt()), "grund": grund}
             return web.json_response({"ok": False, "meldung": grund}, status=401,
                                      dumps=lambda x: json.dumps(x, ensure_ascii=False))
@@ -92,6 +100,7 @@ def health_app_erstellen(d):
 
     app = web.Application(client_max_size=60 * 1024 * 1024)
     app.router.add_post("/api/health", empfangen)
+    app.router.add_post("/api/health/{token}", empfangen)   # Schlüssel in der URL – ohne Header
     app.router.add_get("/", start)
     return app
 
@@ -1030,6 +1039,8 @@ def app_erstellen(d):
             "ok": True, "token": z["token"] if z else None, "zuletzt": z["zuletzt"] if z else None,
             "zuletzt_neu": z["zuletzt_neu"] if z else 0, "unbekannt": z["unbekannt"] if z else "",
             "url": f"http://{ip or 'homeassistant.local'}:{port}/api/health" if port else None,
+            "url_mit_schluessel": f"http://{ip or 'homeassistant.local'}:{port}/api/health/{z['token']}"
+            if port and z else None,
             "port": port, "bestand": d.db.gesundheit_bestand(pers),
             "abgelehnt": getattr(d, "health_abgelehnt", None)})
 

@@ -355,8 +355,8 @@ Gang-Asymmetrie**, die Apple Watch Schritte und Puls.
 
 1. In der Karte **Apple Health verbinden** – die App zeigt URL und Schlüssel.
 2. In Health Auto Export → **Automations** → neue Automation, Typ **REST API**:
-   URL eintragen, unter **Headers** `Authorization` = `Bearer <Schlüssel>`,
-   Format **JSON**, Health Metrics *Walking Speed, Walking Step Length, Walking
+   die **URL mit Schlüssel** eintragen (oder URL ohne Schlüssel und unter
+   **Headers** `Authorization` = `Bearer <Schlüssel>`), Format **JSON**, Health Metrics *Walking Speed, Walking Step Length, Walking
    Double Support Percentage, Walking Asymmetry Percentage, Step Count, Heart
    Rate*, Zeitraum z. B. die letzten 7 Tage, stündlich. Doppelte Werte werden
    ignoriert.
