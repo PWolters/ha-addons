@@ -13,12 +13,12 @@ configuration:
     description: Turn off for self-signed certificates
   ordner:
     name: Watched folders
-    description: 'Per folder: name, benutzer (user), passwort (password); optional imap_ordner, tags, dokumenttyp (document type), korrespondent (correspondent)'
+    description: 'Per folder: name, benutzer (user), passwort (password); optional imap_ordner, tags, dokumenttyp (document type), korrespondent (correspondent), ziel_ordner (target folder), ziel_benutzer/ziel_passwort (target login)'
   intervall_sekunden:
     name: Check interval in seconds
   nach_export:
     name: After export
-    description: behalten (keep) or loeschen (delete). Deletes only once Paperless has confirmed
+    description: behalten (keep), loeschen (delete) or verschieben (move, needs ziel_ordner or ziel_benutzer per folder). Happens only once Paperless has confirmed
   nur_ab:
     name: Only mail since
     description: YYYY-MM-DD, empty = all existing mail

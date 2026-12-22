@@ -6,7 +6,7 @@ import sys
 import threading
 
 import web
-from dienst import Dienst
+from dienst import Dienst, zielordner
 from speicher import Speicher
 
 DATEN = os.environ.get("DATEN", "/data")
@@ -32,6 +32,19 @@ def main():
     if len(set(namen)) != len(namen):
         log.error("Jeder Ordner braucht einen eigenen Namen")
         sys.exit(1)
+
+    if o["nach_export"] == "verschieben":
+        def ort(x):
+            return x["benutzer"].lower(), (x.get("imap_ordner") or "INBOX").lower()
+        quellen = {ort(x) for x in o["ordner"]}
+        for x in o["ordner"]:
+            if not x.get("ziel_ordner") and not x.get("ziel_benutzer"):
+                log.error("Ordner %s: Zum Verschieben fehlt ziel_ordner oder ziel_benutzer",
+                          x["name"])
+                sys.exit(1)
+            if ort(zielordner(x)) in quellen:
+                log.error("Ordner %s: Das Ziel wird selbst überwacht", x["name"])
+                sys.exit(1)
 
     dienst = Dienst(o, Speicher(os.path.join(DATEN, "mails.db")))
     log.info("Überwache %s, alle %d Sekunden, danach: %s", ", ".join(namen),

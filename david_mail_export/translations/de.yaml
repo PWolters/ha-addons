@@ -13,12 +13,12 @@ configuration:
     description: Ausschalten bei selbst signiertem Zertifikat
   ordner:
     name: Überwachte Ordner
-    description: 'Je Ordner: name, benutzer, passwort; optional imap_ordner, tags, dokumenttyp, korrespondent'
+    description: 'Je Ordner: name, benutzer, passwort; optional imap_ordner, tags, dokumenttyp, korrespondent, ziel_ordner, ziel_benutzer, ziel_passwort'
   intervall_sekunden:
     name: Prüfabstand in Sekunden
   nach_export:
     name: Nach dem Export
-    description: behalten oder loeschen. Gelöscht wird erst nach Bestätigung durch Paperless
+    description: behalten, loeschen oder verschieben (dafür je Ordner ziel_ordner oder ziel_benutzer angeben). Geschieht erst nach Bestätigung durch Paperless
   nur_ab:
     name: Nur Mails ab
     description: JJJJ-MM-TT, leer = alle vorhandenen
