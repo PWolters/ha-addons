@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.36.2
+- Apple Health verbinden: Doppelt tippen erzeugt keinen zweiten Schlüssel mehr (der zuerst kopierte galt dann nicht); neuer Schlüssel nur noch über „Neuen Schlüssel erzeugen“
+- Karte zeigt den letzten abgelehnten Versuch mit Grund und Anfang/Ende des gültigen Schlüssels zum Vergleichen
+
 ## 1.36.1
 - Apple-Health-Empfang verzeiht mehr: Schlüssel mit oder ohne „Bearer“, eingefügte Leerzeichen, Anführungszeichen und unsichtbare Zeichen werden entfernt; auch die Header `X-Api-Key`/`Token` gehen
 - Bei Ablehnung sagt die Antwort, was fehlt („Kein Schlüssel gesendet“ bzw. „Schlüssel passt nicht“ mit Anfang/Ende und Länge des empfangenen Schlüssels)

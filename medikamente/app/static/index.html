@@ -1234,6 +1234,7 @@ async function ladeGesundheit() {
     </ol>
     <div class="info">Zuletzt empfangen: ${z.zuletzt ? new Date(z.zuletzt).toLocaleString("de-DE") + ` (${z.zuletzt_neu} neue Werte)` : "noch nichts"}
       · gespeichert: ${bestand.toLocaleString("de-DE")} Messwerte${z.unbekannt ? `<br>Nicht ausgewertet: ${esc(z.unbekannt)}` : ""}</div>
+    ${z.abgelehnt && (!z.zuletzt || z.abgelehnt.zeit > z.zuletzt) ? `<div class="info" style="color:#c62828">⚠️ Abgelehnt ${new Date(z.abgelehnt.zeit).toLocaleString("de-DE")}: ${esc(z.abgelehnt.grund)}<br>Dein Schlüssel beginnt mit <b>${esc(z.token.slice(0, 4))}</b> und endet auf <b>${esc(z.token.slice(-4))}</b>.</div>` : ""}
     <button class="klein gefahr schreiben" id="ghNeuerSchluessel" style="margin-top:8px">Neuen Schlüssel erzeugen</button>`;
     $("ghSchritte").querySelectorAll("[data-kopie]").forEach(b => b.onclick = async () => {
       try { await navigator.clipboard.writeText(b.dataset.kopie); b.textContent = "✓ Kopiert"; }
@@ -1241,7 +1242,7 @@ async function ladeGesundheit() {
     });
     $("ghNeuerSchluessel").onclick = async () => {
       if (!await bestaetigen("Neuen Schlüssel erzeugen? Health Auto Export muss danach den neuen bekommen – der alte gilt nicht mehr.", "Neu erzeugen", true)) return;
-      await api("POST", "api/gesundheit/zugang", {}); ladeGesundheit();
+      await api("POST", "api/gesundheit/zugang", {neu: true}); ladeGesundheit();
     };
     if (!bestand) $("ghEinrichtung").open = true;
   }
@@ -1249,8 +1250,10 @@ async function ladeGesundheit() {
   if (bestand) await ladeGesundheitAuswertung();
 }
 $("ghEinrichten").onclick = async () => {
+  $("ghEinrichten").disabled = true;
   try { await api("POST", "api/gesundheit/zugang", {}); await ladeGesundheit(); $("ghEinrichtung").open = true; }
   catch (e) { melden("ghMeldung", e.message, true); }
+  $("ghEinrichten").disabled = false;
 };
 $("ghTage").onchange = () => ladeGesundheitAuswertung();
 $("ghMed").onchange = () => ladeGesundheitAuswertung();

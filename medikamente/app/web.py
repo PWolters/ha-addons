@@ -72,6 +72,7 @@ def health_app_erstellen(d):
                 grund = (f"Schlüssel passt nicht (empfangen: {roh[:4]}…{roh[-4:]}, {len(roh)} Zeichen) – "
                          "in der App unter Tagebuch → Bewegung & Medikation neu kopieren")
             _LOGGER.warning("Health-Empfang von %s abgelehnt: %s", request.remote, grund)
+            d.health_abgelehnt = {"zeit": d.text(d.jetzt()), "grund": grund}
             return web.json_response({"ok": False, "meldung": grund}, status=401,
                                      dumps=lambda x: json.dumps(x, ensure_ascii=False))
         try:
@@ -1029,11 +1030,17 @@ def app_erstellen(d):
             "ok": True, "token": z["token"] if z else None, "zuletzt": z["zuletzt"] if z else None,
             "zuletzt_neu": z["zuletzt_neu"] if z else 0, "unbekannt": z["unbekannt"] if z else "",
             "url": f"http://{ip or 'homeassistant.local'}:{port}/api/health" if port else None,
-            "port": port, "bestand": d.db.gesundheit_bestand(pers)})
+            "port": port, "bestand": d.db.gesundheit_bestand(pers),
+            "abgelehnt": getattr(d, "health_abgelehnt", None)})
 
     @routes.post("/api/gesundheit/zugang")
     async def gesundheit_zugang_neu(request):
         pers = person(request)
+        daten = await request.json() if request.can_read_body else {}
+        vorhanden = d.db.gesundheit_zugang(pers)
+        if vorhanden and not daten.get("neu"):
+            # doppelt getippt: denselben Schlüssel behalten, sonst gilt der eben kopierte nicht mehr
+            return web.json_response({"ok": True, "token": vorhanden["token"]})
         token = uuid.uuid4().hex + uuid.uuid4().hex[:8]
         d.db.gesundheit_token_setzen(pers, token, d.text(d.jetzt()))
         await d.sensoren(erzwingen=True)
