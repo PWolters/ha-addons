@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS uids (
   quelle TEXT NOT NULL, uidvalidity TEXT NOT NULL, uid INTEGER NOT NULL,
   mail INTEGER NOT NULL, PRIMARY KEY (quelle, uidvalidity, uid));
 """
+# Spalte loeschen, die Nacharbeit in David: 0 nichts, 1 löschen, 2 verschieben,
+# 3 schon kopiert und nur noch zu löschen, 4 Verschieben aufgegeben
 # neu → hochgeladen → fertig | dublette;  sonst fehler | uebersprungen | unklar
 
 
@@ -56,11 +58,11 @@ class Speicher:
     def offene(self):
         return self._x("SELECT * FROM mails WHERE status='hochgeladen'")
 
-    def zu_loeschen(self, quelle, uidvalidity) -> list[tuple]:
-        return [(z["uid"], z["kennung"]) for z in self._x(
-            "SELECT u.uid, m.kennung FROM uids u JOIN mails m ON m.id=u.mail WHERE u.quelle=? AND"
-            " u.uidvalidity=? AND m.loeschen=1 AND m.status IN ('fertig','dublette')",
-            quelle, uidvalidity)]
+    def nacharbeit(self, quelle, uidvalidity, *arten) -> list:
+        return self._x(
+            "SELECT u.uid, m.* FROM uids u JOIN mails m ON m.id=u.mail WHERE u.quelle=? AND"
+            " u.uidvalidity=? AND m.status IN ('fertig','dublette')"
+            f" AND m.loeschen IN ({','.join('?' * len(arten))})", quelle, uidvalidity, *arten)
 
     def vergessen(self, quelle, uidvalidity, uid):
         self._x("DELETE FROM uids WHERE quelle=? AND uidvalidity=? AND uid=?",

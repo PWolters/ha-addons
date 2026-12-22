@@ -9,6 +9,7 @@ import base64
 import imaplib
 import re
 import ssl
+import time
 from datetime import date
 
 # Lange Trefferlisten passen sonst nicht in eine Antwortzeile
@@ -126,7 +127,15 @@ class David:
     def oeffnen(self, schreibend: bool):
         name = self.ordner.get("imap_ordner") or "INBOX"
         try:
-            typ, daten = self.imap.select(_quote(utf7_kodieren(name)), readonly=not schreibend)
+            kodiert = _quote(utf7_kodieren(name))
+            try:
+                typ, daten = self.imap.select(kodiert, readonly=not schreibend)
+            except imaplib.IMAP4.abort:
+                raise
+            except imaplib.IMAP4.error:
+                if schreibend:
+                    raise
+                typ, daten = self.imap.select(kodiert)     # falls David EXAMINE nicht kennt
         except (OSError, imaplib.IMAP4.error) as e:
             raise DavidFehler(f"Ordner „{name}“ lässt sich nicht öffnen: {e}") from e
         if typ != "OK":
@@ -157,6 +166,44 @@ class David:
         for teil in daten or []:
             if isinstance(teil, tuple) and teil[1]:
                 return teil[1]
+        return None
+
+    def kopieren(self, uid: int, roh: bytes, datum, ziel: "David") -> int | None:
+        """Kopiert eine Mail in den in `ziel` geöffneten Ordner. Gibt deren neue Nummer dort
+        zurück oder None, wenn David zugestimmt hat, aber nichts angekommen ist."""
+        vorher = set(ziel.uids())
+        name = _quote(utf7_kodieren(ziel.ordner.get("imap_ordner") or "INBOX"))
+        antwort = "COPY nicht möglich"
+        ok = False
+        if ziel.ordner["benutzer"] == self.ordner["benutzer"]:
+            try:
+                typ, daten = self.imap.uid("COPY", str(uid), name)
+                ok, antwort = typ == "OK", daten
+            except imaplib.IMAP4.abort as e:
+                raise DavidFehler(f"Verbindung beim Kopieren verloren: {e}") from e
+            except (OSError, imaplib.IMAP4.error) as e:
+                antwort = e
+        if not ok:                 # anderer Login oder COPY unbekannt: Mail dort neu ablegen
+            zeit = imaplib.Time2Internaldate(datum) if datum else None
+            try:
+                typ, daten = ziel.imap.append(name, None, zeit, roh)
+                ok, antwort = typ == "OK", daten
+            except (OSError, imaplib.IMAP4.error) as e:
+                antwort = e
+        # Nachsehen statt glauben – auch nach einem Fehler kann die Mail angekommen sein
+        for versuch in range(3):
+            try:
+                ziel.oeffnen(schreibend=False)
+                neu = set(ziel.uids()) - vorher
+            except DavidFehler:
+                if ok:
+                    return None
+                raise
+            if neu:
+                return max(neu)
+            if not ok:
+                raise DavidFehler(f"David lehnt das Verschieben ab: {antwort}")
+            time.sleep(1)
         return None
 
     def loeschen(self, uids: list[int]) -> list[int]:

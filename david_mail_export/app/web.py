@@ -31,8 +31,8 @@ def seite(dienst) -> str:
     for o in dienst.o["ordner"]:
         f = z["quellen"].get(o["name"])
         text = "noch nicht geprüft" if f is None else (f or "in Ordnung")
-        t.append(f'<div class="z"><b>{e(o["name"])}</b>: '
-                 f'<span class="{"schlecht" if f else "ok"}">{e(text)}</span></div>')
+        t.append(f'<div class="z">Ordner <b>{e(o["name"])}</b>: '
+                 f'<span class="{"" if f is None else "schlecht" if f else "ok"}">{e(text)}</span></div>')
     t.append("<h1>Letzte Mails</h1>")
     mails = dienst.sp.letzte()
     if not mails:

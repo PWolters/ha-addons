@@ -18,6 +18,15 @@ PRO_LAUF = 20
 TASK_FRIST = 6 * 3600
 
 
+def zielordner(ordner: dict) -> dict:
+    """Zugang zum Zielordner: eigener Login, sonst derselbe wie für den überwachten Ordner."""
+    eigener = bool(ordner.get("ziel_benutzer"))
+    return {"name": ordner["name"] + " (Ziel)",
+            "benutzer": ordner["ziel_benutzer"] if eigener else ordner["benutzer"],
+            "passwort": ordner.get("ziel_passwort") or ("" if eigener else ordner["passwort"]),
+            "imap_ordner": ordner.get("ziel_ordner") or "INBOX"}
+
+
 class Dienst:
     def __init__(self, optionen: dict, speicher):
         self.o = optionen
@@ -85,25 +94,25 @@ class Dienst:
             log.debug("Einzelheiten", exc_info=True)
             self._fehlversuch(m, str(e))
             return
-        loeschen = self.o["nach_export"] == "loeschen"
-        if loeschen and not vollstaendig:
+        nacharbeit = {"loeschen": 1, "verschieben": 2}.get(self.o["nach_export"], 0)
+        if nacharbeit == 1 and not vollstaendig:
             log.warning("„%s“ bleibt in David: nicht alle Anhänge stecken in der PDF", n.betreff)
-            loeschen = False
-        self.sp.setzen(m["id"], status="hochgeladen", task_id=task, loeschen=int(loeschen),
+            nacharbeit = 0
+        self.sp.setzen(m["id"], status="hochgeladen", task_id=task, loeschen=nacharbeit,
                        meldung=None)
         log.info("„%s“ an Paperless übergeben (%d KB, %d Anhänge)", n.betreff,
                  len(daten) // 1024, sum(not a.im_text for a in n.anhaenge))
 
     def quelle_pruefen(self, ordner: dict) -> str:
         name = ordner["name"]
-        loeschen = self.o["nach_export"] == "loeschen"
+        aendern = self.o["nach_export"] != "behalten"
         ab = date.fromisoformat(self.o["nur_ab"]) if self.o.get("nur_ab") else None
         with David(self.o, ordner) as d:
             if name not in self._ordner_gezeigt:
                 log.info("[%s] Ordner für diesen Login: %s", name,
                          ", ".join(d.verfuegbare_ordner()) or "keine Angabe von David")
                 self._ordner_gezeigt.add(name)
-            d.oeffnen(schreibend=loeschen)
+            d.oeffnen(schreibend=aendern)
             uids = d.uids(ab)
             # Zum Vergessen alter UIDs zählt der ganze Ordner, nicht nur der Zeitraum
             bekannt = self.sp.bekannte(name, d.uidvalidity, d.uids() if ab else uids)
@@ -124,32 +133,73 @@ class Dienst:
                 if m["status"] == "neu" and m["naechster"] <= time.time():
                     neu += 1
                     self.exportieren(m, n, ordner)
-            weg = []
-            for uid, kennung in (self.sp.zu_loeschen(name, d.uidvalidity) if loeschen else []):
-                # Vor dem Löschen vergewissern, dass hinter der Nummer noch dieselbe Mail steckt
-                roh = d.holen(uid)
-                if roh and nachricht.lesen(roh).kennung == kennung:
-                    weg.append(uid)
-                else:
-                    log.warning("[%s] Mail %d hat sich geändert, wird nicht gelöscht", name, uid)
-                    self.sp.vergessen(name, d.uidvalidity, uid)
-            if weg:
-                rest = d.loeschen(weg)
-                if len(rest) < len(weg):
-                    log.info("[%s] %d Mail(s) in David gelöscht", name, len(weg) - len(rest))
-                if rest:
-                    return f"David hat {len(rest)} Mail(s) trotz Löschbefehl behalten"
-        return ""
+            return self.aufraeumen(d, ordner) if aendern else ""
+
+    def _noch_dieselbe(self, d: David, m, quelle: str):
+        """Vergewissern, dass hinter der Nummer noch die exportierte Mail steckt."""
+        roh = d.holen(m["uid"])
+        n = nachricht.lesen(roh) if roh else None
+        if n and n.kennung == m["kennung"]:
+            return n
+        log.warning("[%s] Mail %d hat sich geändert und bleibt unberührt", quelle, m["uid"])
+        self.sp.vergessen(quelle, d.uidvalidity, m["uid"])
+        return None
+
+    def aufraeumen(self, d: David, ordner: dict) -> str:
+        """Bestätigte Mails in David löschen oder verschieben. Liefert eine Fehlermeldung."""
+        name = ordner["name"]
+        verschieben = self.o["nach_export"] == "verschieben"
+        fehler = ""
+        if verschieben:
+            offen = self.sp.nacharbeit(name, d.uidvalidity, 2)
+            if offen:
+                try:
+                    with David(self.o, zielordner(ordner)) as z:
+                        z.oeffnen(schreibend=False)
+                        for m in offen:
+                            self._kopieren(d, z, m, name)
+                except DavidFehler as e:
+                    fehler = f"Verschieben: {e}"
+        # Dieselbe Mail kann mehrfach im Ordner liegen, deshalb je Nummer prüfen
+        weg = [m["uid"] for m in self.sp.nacharbeit(name, d.uidvalidity,
+                                                    *((3,) if verschieben else (1, 3)))
+               if self._noch_dieselbe(d, m, name)]
+        if weg:
+            rest = d.loeschen(weg)
+            if len(rest) < len(weg):
+                log.info("[%s] %d Mail(s) in David %s", name, len(weg) - len(rest),
+                         "verschoben" if verschieben else "gelöscht")
+            if rest:
+                fehler = fehler or f"David hat {len(rest)} Mail(s) trotz Löschbefehl behalten"
+        return fehler
+
+    def _kopieren(self, d: David, z: David, m, quelle: str):
+        n = self._noch_dieselbe(d, m, quelle)
+        if n is None:
+            return
+        neu = d.kopieren(m["uid"], n.roh, n.datum, z)
+        kopie = z.holen(neu) if neu else None
+        if kopie and nachricht.lesen(kopie).kennung == m["kennung"]:
+            self.sp.setzen(m["id"], loeschen=3)
+            return
+        # Nicht wiederholen, sonst sammeln sich im Zielordner Kopien an
+        text = ("Verschieben nicht gelungen: "
+                + ("Die Kopie im Zielordner weicht vom Original ab" if neu
+                   else "David meldet Erfolg, im Zielordner ist aber nichts angekommen")
+                + ". Das Original bleibt liegen.")
+        log.error("„%s“: %s", m["betreff"], text)
+        self.sp.setzen(m["id"], loeschen=4, meldung=text)
+        self.melden("David Mail-Export", f"„{m['betreff']}“: {text}", str(m["id"]))
 
     def lauf(self):
         self.zustand["lauf"] = time.time()
         try:
             self.paperless.pruefen()
             self.offene_pruefen()
-            self.zustand["paperless"] = ""
         except (PaperlessWeg, RuntimeError) as e:
-            self._neuer_zustand("paperless", str(e))
+            self._neuer_zustand(self.zustand, "paperless", "Paperless", str(e))
             return
+        self._neuer_zustand(self.zustand, "paperless", "Paperless", "")
         for ordner in self.o["ordner"]:
             try:
                 fehler = self.quelle_pruefen(ordner)
@@ -158,16 +208,17 @@ class Dienst:
             except Exception as e:
                 log.exception("[%s] Unerwarteter Fehler", ordner["name"])
                 fehler = f"Unerwarteter Fehler: {e}"
-            self._neuer_zustand(ordner["name"], fehler)
+            self._neuer_zustand(self.zustand["quellen"], ordner["name"],
+                                f"Ordner {ordner['name']}", fehler)
 
-    def _neuer_zustand(self, name: str, fehler: str):
+    @staticmethod
+    def _neuer_zustand(ziel: dict, schluessel: str, name: str, fehler: str):
         """Fehler nur beim ersten Auftreten protokollieren, nicht jede Minute."""
-        ziel = self.zustand if name == "paperless" and fehler else self.zustand["quellen"]
-        if fehler and ziel.get(name) != fehler:
+        if fehler and ziel.get(schluessel) != fehler:
             log.error("[%s] %s", name, fehler)
-        elif not fehler and ziel.get(name):
+        elif not fehler and ziel.get(schluessel):
             log.info("[%s] wieder in Ordnung", name)
-        ziel[name] = fehler
+        ziel[schluessel] = fehler
 
     def dauerlauf(self):
         while True:

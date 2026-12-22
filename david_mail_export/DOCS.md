@@ -24,7 +24,7 @@ Ein IMAP-Proxy wegen des `CHARSET`-Fehlers in David ist für diese App nicht nö
    ```
 
 3. App starten und ins Protokoll schauen. Dort steht, welche Ordner David für den Login anbietet.
-4. Erst wenn die Ergebnisse passen, `nach_export` auf `loeschen` stellen.
+4. Erst wenn die Ergebnisse passen, `nach_export` auf `loeschen` oder `verschieben` stellen.
 
 Zeigt der Login direkt auf den gewünschten David-Ordner, bleibt `imap_ordner` leer (dann `INBOX`).
 
@@ -35,9 +35,9 @@ Zeigt der Login direkt auf den gewünschten David-Ordner, bleibt `imap_ordner` l
 | `david_server`, `david_port` | Adresse und IMAP-Port des David-Servers |
 | `david_verschluesselung` | `keine`, `starttls` oder `ssl` |
 | `zertifikat_pruefen` | ausschalten bei selbst signiertem Zertifikat |
-| `ordner` | Liste: `name` (frei wählbar, eindeutig), `benutzer`, `passwort`; optional `imap_ordner`, `tags` (durch Komma getrennt), `dokumenttyp`, `korrespondent`. Fehlende Tags usw. werden in Paperless angelegt |
+| `ordner` | Liste: `name` (frei wählbar, eindeutig), `benutzer`, `passwort`; optional `imap_ordner`, `tags` (durch Komma getrennt), `dokumenttyp`, `korrespondent`, `ziel_ordner`, `ziel_benutzer`, `ziel_passwort`. Fehlende Tags usw. werden in Paperless angelegt |
 | `intervall_sekunden` | Abstand der Prüfungen |
-| `nach_export` | `behalten` oder `loeschen` |
+| `nach_export` | `behalten`, `loeschen` oder `verschieben` |
 | `nur_ab` | nur Mails ab diesem Tag, `JJJJ-MM-TT`; leer = alle vorhandenen |
 | `gotenberg_url`, `paperless_url`, `paperless_token` | Verbindungen |
 | `externe_bilder` | Bilder aus dem Internet nachladen. Aus: Zählpixel melden nichts an den Absender |
@@ -45,10 +45,34 @@ Zeigt der Login direkt auf den gewünschten David-Ordner, bleibt `imap_ordner` l
 
 Den Namen eines Ordners später nicht ändern: Daran hängt das Gedächtnis, was schon exportiert ist.
 
+## Verschieben
+
+Gibt David für den Login mehrere Ordner frei (siehe Protokoll beim Start), reicht der Name des Ziels:
+
+```yaml
+- name: Paperless
+  benutzer: paperless
+  passwort: "geheim"
+  ziel_ordner: Erledigt
+```
+
+Zeigt der Login direkt auf einen einzelnen David-Ordner, braucht der Zielordner einen eigenen Login:
+
+```yaml
+- name: Paperless
+  benutzer: paperless
+  passwort: "geheim"
+  ziel_benutzer: paperless-erledigt
+  ziel_passwort: "geheim2"
+```
+
+Die App kopiert die Mail, prüft die Kopie im Zielordner und entfernt erst dann das Original. Den Zielordner
+legt sie nicht selbst an, und er darf nicht selbst überwacht werden.
+
 ## Gut zu wissen
 
-- **Löschen** geschieht erst, wenn Paperless die Ablage bestätigt. Es betrifft nur Mails, die exportiert
-  wurden, während `loeschen` eingestellt war. Früher exportierte bleiben liegen.
+- **Löschen und Verschieben** geschehen erst, wenn Paperless die Ablage bestätigt. Sie betreffen nur Mails, die exportiert
+  wurden, während die Einstellung galt. Früher exportierte bleiben liegen.
 - Ohne `original_einbetten` bleiben Mails mit Anhängen, die nicht in die PDF passen (Word, XML,
   passwortgeschützte PDF), in David.
 - **E-Rechnungen und signierte PDF:** Beim Zusammenfügen gehen eingebettete Rechnungsdaten (ZUGFeRD) und die
