@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.36.1
+- Apple-Health-Empfang verzeiht mehr: Schlüssel mit oder ohne „Bearer“, eingefügte Leerzeichen, Anführungszeichen und unsichtbare Zeichen werden entfernt; auch die Header `X-Api-Key`/`Token` gehen
+- Bei Ablehnung sagt die Antwort, was fehlt („Kein Schlüssel gesendet“ bzw. „Schlüssel passt nicht“ mit Anfang/Ende und Länge des empfangenen Schlüssels)
+
 ## 1.36.0
 - **📈 Bewegung & Medikation (Apple Health):** Gangwerte über die App *Health Auto Export* empfangen (eigener Port 8098, Schlüssel je Person, doppelte Werte werden ignoriert) – Gehgeschwindigkeit, Schrittlänge, Doppelstandphase, Asymmetrie, Schritte, Puls
 - Auswertung im Tagebuch: **Wirkkurve** nach Minuten seit der Einnahme, **On ↔ Off** laut Tagebuch, **pünktlich ↔ spät** genommen, Schritte im Tagesverlauf; Zeitraum und Bezugsmedikament wählbar

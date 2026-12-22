@@ -54,17 +54,31 @@ def health_app_erstellen(d):
     """Eigener kleiner Server (Port 8098) nur zum Empfang von Health Auto Export –
     ohne Weboberfläche, nur mit dem Schlüssel der Person."""
 
+    def bereinigen(wert):
+        # iOS fügt beim Einfügen gern Leerzeichen, Anführungszeichen oder unsichtbare Zeichen ein
+        wert = re.sub(r"[\s\u200b-\u200f\u2060\ufeff\"'„“”‚‘’«»]", "", wert or "")
+        return re.sub(r"^(bearer|token)[:=]?", "", wert, flags=re.I)
+
     async def empfangen(request):
-        auth = request.headers.get("Authorization", "")
-        token = auth[7:].strip() if auth.lower().startswith("bearer ") else request.query.get("token", "")
-        if not d.db.gesundheit_person(token):
-            _LOGGER.warning("Health-Empfang: unbekannter Schlüssel von %s", request.remote)
-            return web.json_response({"ok": False, "meldung": "Unbekannter Schlüssel"}, status=401)
+        kandidaten = [request.headers.get(k, "") for k in ("Authorization", "X-Api-Key", "Token", "X-Token")]
+        kandidaten.append(request.query.get("token", ""))
+        token = next((t for t in map(bereinigen, kandidaten) if d.db.gesundheit_person(t)), None)
+        if not token:
+            gesendet = [k for k in ("Authorization", "X-Api-Key", "Token", "X-Token") if request.headers.get(k)]
+            if not gesendet and not request.query.get("token"):
+                grund = "Kein Schlüssel gesendet – unter Headers „Authorization“ mit „Bearer <Schlüssel>“ eintragen"
+            else:
+                roh = bereinigen(next(request.headers.get(k) for k in gesendet) if gesendet else request.query["token"])
+                grund = (f"Schlüssel passt nicht (empfangen: {roh[:4]}…{roh[-4:]}, {len(roh)} Zeichen) – "
+                         "in der App unter Tagebuch → Bewegung & Medikation neu kopieren")
+            _LOGGER.warning("Health-Empfang von %s abgelehnt: %s", request.remote, grund)
+            return web.json_response({"ok": False, "meldung": grund}, status=401,
+                                     dumps=lambda x: json.dumps(x, ensure_ascii=False))
         try:
             payload = await request.json(loads=json.loads)
         except Exception:
             return web.json_response({"ok": False, "meldung": "Kein gültiges JSON – bitte Format JSON wählen"},
-                                     status=400)
+                                     status=400, dumps=lambda x: json.dumps(x, ensure_ascii=False))
         try:
             _, neu, gesamt = await d.gesundheit_annehmen(token, payload)
         except Exception as e:
