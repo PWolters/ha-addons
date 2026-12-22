@@ -148,6 +148,28 @@ class HomeAssistant:
         # Ersatz: Der Hostname des Containers ist der Slug mit "-" statt "_"
         return os.environ.get("HOSTNAME", "").replace("-", "_") or "local_medikamente"
 
+    async def empfangsadresse(self, port_intern):
+        """Wie der Health-Empfang von außen erreichbar ist: (Host-IP oder None, Host-Port oder None)."""
+        ip, port = None, port_intern
+        try:
+            async with self._session.get(f"{SUPERVISOR_URL}/addons/self/info", headers=self._headers,
+                                         timeout=aiohttp.ClientTimeout(total=15)) as r:
+                if r.status == 200:
+                    netz = (await r.json()).get("data", {}).get("network") or {}
+                    if f"{port_intern}/tcp" in netz:
+                        port = netz[f"{port_intern}/tcp"]   # None = vom Nutzer abgeschaltet
+            async with self._session.get(f"{SUPERVISOR_URL}/network/info", headers=self._headers,
+                                         timeout=aiohttp.ClientTimeout(total=15)) as r:
+                if r.status == 200:
+                    for i in (await r.json()).get("data", {}).get("interfaces") or []:
+                        adressen = (i.get("ipv4") or {}).get("address") or []
+                        if i.get("primary") and adressen:
+                            ip = adressen[0].split("/")[0]
+                            break
+        except Exception as e:
+            _LOGGER.debug("Empfangsadresse nicht ermittelbar: %s", e)
+        return ip, port
+
     # --- Websocket --------------------------------------------------------
 
     async def ereignisse_abonnieren(self, event_typen, rueckruf):

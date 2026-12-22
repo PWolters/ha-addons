@@ -1,5 +1,5 @@
 name: Medikamente
-version: "1.35.0"
+version: "1.36.0"
 slug: medikamente
 description: Medikamentenpläne mit eskalierenden Erinnerungen, Vorrat, Packungs-Scan, On/Off-Tagebuch und Arztbericht · Medication plans with escalating reminders, stock, pack scanning, on/off diary and doctor's report
 url: https://github.com/PWolters/ha-addons/tree/main/medikamente
@@ -19,6 +19,10 @@ ingress_port: 8099
 panel_icon: mdi:pill
 panel_title: Medikamente
 watchdog: tcp://[HOST]:[PORT:8099]
+ports:
+  8098/tcp: 8098
+ports_description:
+  8098/tcp: "Empfang für Apple Health (Health Auto Export) – nur mit Schlüssel"
 options:
   ha_sip_addon: c7744bff_ha-sip
   tts_sprache: de-DE

@@ -44,9 +44,41 @@ RECHT_TEXT = {"lesen": "nur ansehen", "bestaetigen": "ansehen und Einnahmen best
               "bearbeiten": "ansehen und bearbeiten"}
 # Einstellungen (Benachrichtigungen, Kontakte, persönliche Daten) und Freigaben
 # bleiben beim Besitzer – und beim Master
-NUR_BESITZER = re.compile(r"^/api/(einstellungen|zuruecksetzen|freigaben|test|rezept-test|mailtest)\b")
+NUR_BESITZER = re.compile(r"^/api/(einstellungen|zuruecksetzen|freigaben|test|rezept-test|mailtest|gesundheit/zugang)\b")
+HEALTH_PORT = int(os.environ.get("HEALTH_PORT", "8098"))
 BESTAETIGEN = re.compile(r"^/api/(genommen|gegessen|mahlzeit|spaeter|auslassen|einnahme|zusaetzlich"
                          r"|tagebuch|schlaf)\b")
+
+
+def health_app_erstellen(d):
+    """Eigener kleiner Server (Port 8098) nur zum Empfang von Health Auto Export –
+    ohne Weboberfläche, nur mit dem Schlüssel der Person."""
+
+    async def empfangen(request):
+        auth = request.headers.get("Authorization", "")
+        token = auth[7:].strip() if auth.lower().startswith("bearer ") else request.query.get("token", "")
+        if not d.db.gesundheit_person(token):
+            _LOGGER.warning("Health-Empfang: unbekannter Schlüssel von %s", request.remote)
+            return web.json_response({"ok": False, "meldung": "Unbekannter Schlüssel"}, status=401)
+        try:
+            payload = await request.json(loads=json.loads)
+        except Exception:
+            return web.json_response({"ok": False, "meldung": "Kein gültiges JSON – bitte Format JSON wählen"},
+                                     status=400)
+        try:
+            _, neu, gesamt = await d.gesundheit_annehmen(token, payload)
+        except Exception as e:
+            _LOGGER.exception("Health-Empfang fehlgeschlagen")
+            return web.json_response({"ok": False, "meldung": str(e)}, status=500)
+        return web.json_response({"ok": True, "werte": gesamt, "neu": neu})
+
+    async def start(request):
+        return web.Response(text="Medikamente – Empfang für Health Auto Export. POST /api/health\n")
+
+    app = web.Application(client_max_size=60 * 1024 * 1024)
+    app.router.add_post("/api/health", empfangen)
+    app.router.add_get("/", start)
+    return app
 
 
 def benoetigtes_recht(request):
@@ -922,8 +954,13 @@ def app_erstellen(d):
         else:
             von, bis = _tag(daten.get("von"), "Von"), _tag(daten.get("bis"), "Bis")
             bericht.zeitraum_pruefen(von, bis)
+            bewegung = None
+            if d.db.gesundheit_zugang(pers):
+                ende = d.lokal(datetime.combine(bis + timedelta(days=1), datetime.min.time()).isoformat())
+                bewegung = await asyncio.get_running_loop().run_in_executor(
+                    None, d.gesundheit_auswertung, pers, (bis - von).days + 1, None, ende)
             pdf = bericht.erstellen(d.db, pers, von, bis, p["name"],
-                                    int(d.o.get("puenktlich_minuten") or 5), jetzt)
+                                    int(d.o.get("puenktlich_minuten") or 5), jetzt, bewegung)
             zeitraum = f"{von.strftime('%d.%m.%Y')} – {bis.strftime('%d.%m.%Y')}"
             meta = {"dateiname": bericht.dateiname(von, bis),
                     "titel": f"Medikamentenbericht {p['name']}",
@@ -966,6 +1003,37 @@ def app_erstellen(d):
         if not os.path.exists(pfad):
             raise web.HTTPNotFound()
         return web.FileResponse(pfad)
+
+    # --- Bewegung aus Apple Health ----------------------------------------------
+
+    @routes.get("/api/gesundheit/zugang")
+    async def gesundheit_zugang(request):
+        pers = person(request)
+        z = d.db.gesundheit_zugang(pers)
+        ip, port = await d.ha.empfangsadresse(HEALTH_PORT)
+        return web.json_response({
+            "ok": True, "token": z["token"] if z else None, "zuletzt": z["zuletzt"] if z else None,
+            "zuletzt_neu": z["zuletzt_neu"] if z else 0, "unbekannt": z["unbekannt"] if z else "",
+            "url": f"http://{ip or 'homeassistant.local'}:{port}/api/health" if port else None,
+            "port": port, "bestand": d.db.gesundheit_bestand(pers)})
+
+    @routes.post("/api/gesundheit/zugang")
+    async def gesundheit_zugang_neu(request):
+        pers = person(request)
+        token = uuid.uuid4().hex + uuid.uuid4().hex[:8]
+        d.db.gesundheit_token_setzen(pers, token, d.text(d.jetzt()))
+        await d.sensoren(erzwingen=True)
+        return web.json_response({"ok": True, "token": token})
+
+    @routes.get("/api/gesundheit/auswertung")
+    async def gesundheit_auswertung(request):
+        pers = person(request)
+        tage = min(365, max(3, int(request.query.get("tage", "30"))))
+        mid = int(request.query["medikament"]) if request.query.get("medikament") else None
+        aus = await asyncio.get_running_loop().run_in_executor(None, d.gesundheit_auswertung, pers, tage, mid)
+        aus["medikamente"] = [{"id": m["id"], "name": f"{m['name']} {m['staerke'] or ''}".strip()}
+                              for m in d.db.medikamente(pers, nur_aktive=True)]
+        return web.json_response({"ok": True, **aus})
 
     # --- Arzttermine -----------------------------------------------------------
 

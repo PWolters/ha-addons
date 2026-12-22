@@ -208,6 +208,7 @@ Je Person (`<person>` = Profilname in Kleinbuchstaben, z. B. `erika`):
 | Entität | Inhalt |
 |---|---|
 | `sensor.medikamente_<person>_naechste_einnahme` | Zeitpunkt der nächsten Einnahme, Attribut `medikamente` |
+| `sensor.medikamente_<person>_gehtempo` | Gehgeschwindigkeit heute (Median, Apple Health), Attribute `schritte_heute`, `schrittlaenge_cm`, `doppelstandphase_prozent` |
 | `sensor.medikamente_<person>_naechster_arzttermin` | Zeitpunkt des nächsten Arzttermins, Attribute `arzt`, `titel`, `ort`, `anzeige` |
 | `sensor.medikamente_<person>_offen` | Anzahl fälliger, unbestätigter Einnahmen, Attribute `seit`, `stufe` |
 | `sensor.medikamente_<person>_essen` | `möglich` / `nicht essen`, Attribute `bis`, `voraussichtlich`, `sperrzeiten`, `essfenster` (z. B. `16:30–19:00`), `sperrzeiten_liste` / `essfenster_liste` (je `von`/`bis` als Zeitstempel), `naechstes_essfenster` – nach tatsächlichen Einnahmezeiten und Mahlzeiten |
@@ -343,3 +344,14 @@ Mehr Details im Protokoll mit `log_level: debug`.
 ---
 
 Gefällt dir das Add-on? Über ein Bier freue ich mich: [![Buy me a beer](https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20beer&emoji=%F0%9F%8D%BA&slug=don_pedrito&button_colour=FFDD00&font_colour=000000&font_family=Cookie&outline_colour=000000&coffee_colour=ffffff)](https://www.buymeacoffee.com/don_pedrito)
+
+
+## Empfang für Apple Health (Port 8098)
+
+Das Add-on öffnet Port **8098** nur für Health Auto Export: `POST /api/health`
+mit `Authorization: Bearer <Schlüssel>`. Jede Person hat einen eigenen
+Schlüssel (Tagebuch → Bewegung & Medikation); ohne gültigen Schlüssel gibt es
+nichts – keine Weboberfläche, keine anderen Daten. Wer den Port nicht braucht,
+schaltet ihn in der Add-on-Konfiguration unter **Netzwerk** ab. Von unterwegs
+geht es nur über VPN oder einen eigenen Reverse-Proxy mit HTTPS – den Port
+bitte nicht ungeschützt ins Internet stellen.

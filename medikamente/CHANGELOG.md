@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.36.0
+- **📈 Bewegung & Medikation (Apple Health):** Gangwerte über die App *Health Auto Export* empfangen (eigener Port 8098, Schlüssel je Person, doppelte Werte werden ignoriert) – Gehgeschwindigkeit, Schrittlänge, Doppelstandphase, Asymmetrie, Schritte, Puls
+- Auswertung im Tagebuch: **Wirkkurve** nach Minuten seit der Einnahme, **On ↔ Off** laut Tagebuch, **pünktlich ↔ spät** genommen, Schritte im Tagesverlauf; Zeitraum und Bezugsmedikament wählbar
+- Arztbericht: neuer Abschnitt „Bewegung (Apple Health)“ mit Wirkkurve und Tabelle
+- Sensor `…_gehtempo`; „Alles löschen“ entfernt auch die Messwerte
+
 ## 1.35.0
 - **🔁 Regelmäßige Termine** (Physio, Ergo …): jede Woche, alle 2/4 Wochen oder monatlich, bei wöchentlich mehrere Wochentage (z. B. Mo + Do), Anzahl laut Verordnung – mit Vorschau aller Daten. Jeder Termin einzeln („Physiotherapie (3/10)“), ändern für einen oder alle folgenden, löschen „Nur diesen“ / „Diesen und alle folgenden“; beim letzten Termin Hinweis auf neue Verordnung
 

@@ -131,6 +131,24 @@ CREATE TABLE IF NOT EXISTS bestellungen (   -- verschickte Rezeptanforderungen
     meldung TEXT NOT NULL DEFAULT ''
 );
 
+CREATE TABLE IF NOT EXISTS gesundheit (    -- Messwerte aus Apple Health (Health Auto Export)
+    person_id INTEGER NOT NULL,
+    metrik TEXT NOT NULL,                    -- gehtempo, schrittlaenge, doppelschritt, …
+    zeit TEXT NOT NULL,                      -- lokale Zeit JJJJ-MM-TTTHH:MM:SS
+    wert REAL NOT NULL,
+    quelle TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (person_id, metrik, zeit, quelle)
+);
+
+CREATE TABLE IF NOT EXISTS gesundheit_zugang (  -- Schlüssel, mit dem Health Auto Export sendet
+    person_id INTEGER PRIMARY KEY,
+    token TEXT NOT NULL UNIQUE,
+    angelegt TEXT NOT NULL,
+    zuletzt TEXT,
+    zuletzt_neu INTEGER NOT NULL DEFAULT 0,
+    unbekannt TEXT NOT NULL DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS arzttermine (   -- Arzttermine mit Erinnerung
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     person_id INTEGER NOT NULL,
@@ -573,6 +591,49 @@ class Datenbank:
         return self.alle("SELECT * FROM einnahmen WHERE status = 'offen' AND geplant = ? "
                          "AND person_id = ?", geplant, pers)
 
+    # --- Gesundheit (Apple Health) ----------------------------------------
+
+    def gesundheit_zugang(self, pers):
+        return self.eine("SELECT * FROM gesundheit_zugang WHERE person_id = ?", pers)
+
+    def gesundheit_person(self, token):
+        z = self.eine("SELECT person_id FROM gesundheit_zugang WHERE token = ?", token)
+        return z["person_id"] if z else None
+
+    def gesundheit_token_setzen(self, pers, token, jetzt):
+        self.ausfuehren("INSERT INTO gesundheit_zugang (person_id, token, angelegt) VALUES (?, ?, ?) "
+                        "ON CONFLICT (person_id) DO UPDATE SET token = excluded.token, angelegt = excluded.angelegt",
+                        pers, token, jetzt)
+
+    def gesundheit_speichern(self, pers, werte, jetzt, unbekannt=""):
+        """Messwerte übernehmen – doppelte (gleiche Metrik, Zeit, Quelle) werden übersprungen."""
+        with self._sperre:
+            vorher = self._con.total_changes
+            self._con.execute("BEGIN")
+            try:
+                self._con.executemany("INSERT OR IGNORE INTO gesundheit (person_id, metrik, zeit, wert, quelle) "
+                                      "VALUES (?, ?, ?, ?, ?)", [(pers, *w) for w in werte])
+                self._con.execute("COMMIT")
+            except Exception:
+                self._con.execute("ROLLBACK")
+                raise
+            neu = self._con.total_changes - vorher
+        self.ausfuehren("UPDATE gesundheit_zugang SET zuletzt = ?, zuletzt_neu = ?, unbekannt = ? "
+                        "WHERE person_id = ?", jetzt, neu, unbekannt[:500], pers)
+        return neu
+
+    def gesundheit_werte(self, pers, von, bis, metriken=None):
+        sql = "SELECT metrik, zeit, wert FROM gesundheit WHERE person_id = ? AND zeit >= ? AND zeit < ?"
+        werte = [pers, von, bis]
+        if metriken:
+            sql += " AND metrik IN (" + ",".join("?" * len(metriken)) + ")"
+            werte += list(metriken)
+        return self.alle(sql + " ORDER BY zeit", *werte)
+
+    def gesundheit_bestand(self, pers):
+        return self.alle("SELECT metrik, COUNT(*) AS n, MIN(zeit) AS von, MAX(zeit) AS bis FROM gesundheit "
+                         "WHERE person_id = ? GROUP BY metrik ORDER BY metrik", pers)
+
     # --- Arzttermine -------------------------------------------------------
 
     FELDER_TERMIN = ("arzt_id", "titel", "beginn", "dauer", "ort", "notiz", "nuechtern", "plan_mit",
@@ -776,6 +837,7 @@ class Datenbank:
             self.ausfuehren("DELETE FROM pzn WHERE person_id = ?", pers)
             self.ausfuehren("DELETE FROM unterlagen_versand WHERE person_id = ?", pers)
             anzahl["termine"] = self.ausfuehren("DELETE FROM arzttermine WHERE person_id = ?", pers)
+            anzahl["messwerte"] = self.ausfuehren("DELETE FROM gesundheit WHERE person_id = ?", pers)
             anzahl["dokumente"] = self.ausfuehren("DELETE FROM unterlagen WHERE person_id = ?", pers)
             shutil.rmtree(os.path.join(os.path.dirname(os.path.abspath(DB_DATEI)), "unterlagen", f"p{int(pers)}"),
                           ignore_errors=True)

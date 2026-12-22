@@ -191,7 +191,105 @@ def _legende(breite):
         KLEIN)]
 
 
-def erstellen(db, pers, von, bis, name="", puenktlich_minuten=5, jetzt=None):
+class Wirkkurve(Flowable):
+    """Liniendiagramm: Messwert über Minuten seit der Einnahme (Achse um die Werte herum)."""
+
+    def __init__(self, punkte, breite, einheit, stellen, hoehe=48 * mm, min_n=8):
+        super().__init__()
+        self.punkte, self.breite, self.hoehe = punkte, breite, hoehe
+        self.einheit, self.stellen, self.min_n = einheit, stellen, min_n
+
+    def wrap(self, *args):
+        return self.breite, self.hoehe
+
+    def draw(self):
+        c = self.canv
+        werte = [p["mittel"] for p in self.punkte if p["mittel"] is not None]
+        if not werte:
+            return
+        lo, hi = min(werte), max(werte)
+        spanne = (hi - lo) or hi * 0.1 or 1
+        unten, oben = max(0, lo - spanne * 0.25), hi + spanne * 0.15
+        links, rechts, fuss, kopf = 16 * mm, 4 * mm, 9 * mm, 3 * mm
+        h = self.hoehe - fuss - kopf
+        b = self.breite - links - rechts
+        n = len(self.punkte)
+
+        def xy(i, w):
+            return links + (i + 0.5) * b / n, fuss + (w - unten) / (oben - unten) * h
+        c.setFont("Helvetica", 7)
+        c.setStrokeColor(colors.HexColor("#dddddd"))
+        c.setLineWidth(0.5)
+        for w in (lo, hi):
+            y = xy(0, w)[1]
+            c.line(links, y, links + b, y)
+            c.setFillColor(colors.HexColor("#666666"))
+            c.drawRightString(links - 2, y - 2.5, f"{w:.{self.stellen}f}".replace(".", ",") + f" {self.einheit}")
+        for i, p in enumerate(self.punkte):
+            if i % 2 == 0:
+                c.drawCentredString(xy(i, lo)[0], fuss - 4 * mm, f"{p['von']}′")
+        c.drawRightString(links + b, 1 * mm, "Minuten seit der Einnahme")
+        blau = colors.HexColor("#0277bd")
+        c.setStrokeColor(blau)
+        c.setLineWidth(1.4)
+        vorher = None
+        for i, p in enumerate(self.punkte):
+            if p["mittel"] is None:
+                vorher = None
+                continue
+            pt = xy(i, p["mittel"])
+            if vorher:
+                c.line(*vorher, *pt)
+            vorher = pt
+        for i, p in enumerate(self.punkte):
+            if p["mittel"] is None:
+                continue
+            x, y = xy(i, p["mittel"])
+            c.setFillColor(blau if p["n"] >= self.min_n else colors.white)
+            c.circle(x, y, 1.6 * mm, stroke=1, fill=1)
+
+
+def _bewegung(bw, breite):
+    """Abschnitt „Bewegung (Apple Health)“ für den Bericht."""
+    teile = [Paragraph("Bewegung (Apple Health)", H2)]
+    k = bw["kennzahlen"]
+    if not any((k.get(m) or {}).get("n") for m in ("gehtempo", "schrittlaenge", "doppelschritt")):
+        return []
+    med = bw["medikament"]["name"] if bw.get("medikament") else "allen Medikamenten"
+    teile.append(Paragraph(
+        f"Gangwerte des iPhones (Gehgeschwindigkeit, Schrittlänge, Doppelstandphase, Asymmetrie) im Verhältnis "
+        f"zur Einnahme von <b>{med}</b> ({bw['einnahmen']} Einnahmen) und zum Tagebuch. Selbst erfasste "
+        "Messwerte im Alltag – Beobachtungen, keine Diagnose.", TEXT))
+    m = bw["metriken"]["gehtempo"]
+    wk = bw["wirkkurve"].get("gehtempo") or []
+    if any(p["mittel"] is not None for p in wk):
+        teile.append(Paragraph("Gehgeschwindigkeit nach Minuten seit der Einnahme "
+                               "(leere Punkte: weniger als 8 Messungen)", KLEIN))
+        teile.append(Wirkkurve(wk, breite, m["einheit"], m["stellen"]))
+
+    def zahl(w, st):
+        return "–" if w is None else f"{w:.{st}f}".replace(".", ",")
+    zeilen = [["Messwert", "Median", "On", "Off", "pünktlich", "≥ 30 Min. spät"]]
+    for key in ("gehtempo", "schrittlaenge", "doppelschritt", "asymmetrie"):
+        info = bw["metriken"][key]
+        if not (k.get(key) or {}).get("n"):
+            continue
+        z, v, st = bw["zustand"].get(key, {}), bw["verspaetung"].get(key, {}), info["stellen"]
+
+        def zelle(x):
+            return f"{zahl(x['mittel'], st)} ({x['n']})" if x and x.get("n") else "–"
+        zeilen.append([f"{info['name']} ({info['einheit']})", zahl(k[key]["median"], st),
+                       zelle(z.get("on")), zelle(z.get("off")), zelle(v.get("puenktlich")), zelle(v.get("spaet"))])
+    t = Table(zeilen, colWidths=[48 * mm] + [(breite - 48 * mm) / 5] * 5, repeatRows=1)
+    t.setStyle(_tabellenstil())
+    teile.append(t)
+    teile.append(Paragraph("On/Off: Mittelwert ± 30 Min. um die Tagebucheinträge. Pünktlich/spät: Mittelwert "
+                           "in der Stunde vor der tatsächlichen Einnahme. In Klammern die Zahl der Messungen.",
+                           KLEIN))
+    return [KeepTogether(teile[:4])] + teile[4:] if len(teile) > 4 else teile
+
+
+def erstellen(db, pers, von, bis, name="", puenktlich_minuten=5, jetzt=None, bewegung=None):
     """Erzeugt den Bericht einer Person für die Tage von..bis (date) als PDF-Bytes."""
     jetzt = jetzt or datetime.now()
     puffer = io.BytesIO()
@@ -298,6 +396,10 @@ def erstellen(db, pers, von, bis, name="", puenktlich_minuten=5, jetzt=None):
         tag_t = tag.isoformat()
         e_tag = [e for e in einnahmen if (e["geplant"] or e["zeitpunkt"] or "").startswith(tag_t)]
         teile.append(TagesZeile(tag, tagebuch_abschnitte(tagebuch, tag, schlaf, jetzt), e_tag, breite))
+
+    # --- Bewegung aus Apple Health ------------------------------------------
+    if bewegung:
+        teile += _bewegung(bewegung, breite)
 
     # --- Einzelaufstellung ------------------------------------------------
     teile.append(Paragraph("Einzelaufstellung der Einnahmen", H2))

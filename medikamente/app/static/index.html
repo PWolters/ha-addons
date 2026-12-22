@@ -241,6 +241,22 @@
       <div id="tbListe"></div>
       <button id="tbMehr" style="margin-top:12px">Ältere Tage anzeigen</button>
     </div>
+    <div class="karte" id="ghKarte">
+      <h2>📈 Bewegung &amp; Medikation</h2>
+      <div class="info">Gangwerte aus Apple Health (iPhone in der Hosentasche, Apple Watch) im Verhältnis zu den Einnahmen und zum Tagebuch. Das sind Beobachtungen, keine Diagnose – gut als Grundlage fürs Gespräch mit der Neurologin.</div>
+      <div id="ghLeer" hidden style="margin-top:10px">
+        <button class="primaer schreiben" id="ghEinrichten">Apple Health verbinden</button>
+      </div>
+      <details id="ghEinrichtung" style="margin-top:10px"><summary>⚙️ Verbindung zu Health Auto Export</summary><div id="ghSchritte"></div></details>
+      <div id="ghAuswertung" hidden>
+        <div class="reihe" style="margin-top:10px">
+          <label class="feld">Zeitraum <select id="ghTage"><option value="14">14 Tage</option><option value="30" selected>30 Tage</option><option value="90">3 Monate</option></select></label>
+          <label class="feld">Bezug <select id="ghMed"></select></label>
+        </div>
+        <div id="ghInhalt"></div>
+      </div>
+      <div class="meldung" id="ghMeldung"></div>
+    </div>
   </section>
 
   <!-- ================= MEDIKAMENTE ================= -->
@@ -1103,6 +1119,7 @@ function zeitKorrBinden(container, nachher) {
 }
 
 async function ladeTagebuch() {
+  ladeGesundheit();
   const von = new Date(); von.setDate(von.getDate() - tbTage + 1);
   von.setMinutes(von.getMinutes() - von.getTimezoneOffset());
   const j = await api("GET", `api/tagebuch?von=${von.toISOString().slice(0, 10)}`);
@@ -1193,6 +1210,137 @@ async function ladeTagebuch() {
 
 let tbTage = 7;
 $("tbMehr").onclick = () => { tbTage += 7; ladeTagebuch(); };
+
+// ---------------- Bewegung (Apple Health) ----------------
+let ghDaten = null, ghMetrik = "gehtempo";
+const ghZahl = (w, st) => w === null || w === undefined ? "–" : Number(w).toLocaleString("de-DE", {minimumFractionDigits: st, maximumFractionDigits: st});
+async function ladeGesundheit() {
+  let z;
+  try { z = await api("GET", "api/gesundheit/zugang"); }
+  catch (e) { $("ghKarte").hidden = true; return; }   // z. B. Freigabe ohne Einstellungen
+  $("ghKarte").hidden = false;
+  $("ghLeer").hidden = !!z.token;
+  $("ghEinrichtung").hidden = !z.token;
+  const bestand = z.bestand.reduce((a, b) => a + b.n, 0);
+  if (z.token) {
+    $("ghSchritte").innerHTML = `<ol class="info" style="padding-left:20px;line-height:1.7">
+      <li>App <b>Health Auto Export</b> (iPhone) → <b>Automations</b> → neue Automation, Typ <b>REST API</b>.</li>
+      <li><b>URL</b>: ${z.url ? `<code>${esc(z.url)}</code> <button class="klein" data-kopie="${esc(z.url)}">Kopieren</button>`
+        : `<span style="color:#c62828">Port 8098 ist in der Add-on-Konfiguration (Netzwerk) abgeschaltet – bitte einschalten.</span>`}</li>
+      <li><b>Headers</b>: Key <code>Authorization</code>, Value <code style="word-break:break-all">Bearer ${esc(z.token)}</code> <button class="klein" data-kopie="Bearer ${esc(z.token)}">Kopieren</button></li>
+      <li><b>Export Format</b>: JSON · <b>Data Type</b>: Health Metrics · auswählen: <i>Walking Speed, Walking Step Length, Walking Double Support Percentage, Walking Asymmetry Percentage, Step Count, Heart Rate</i>.</li>
+      <li><b>Date Range</b>: z. B. die letzten 7 Tage, <b>Sync Cadence</b> stündlich. Doppelte Werte ignoriert die App.</li>
+      <li>Das iPhone muss im selben Netz wie Home Assistant sein (oder per VPN). Health-Daten liest iOS nur bei entsperrtem iPhone – gesendet wird also, wenn du es benutzt.</li>
+    </ol>
+    <div class="info">Zuletzt empfangen: ${z.zuletzt ? new Date(z.zuletzt).toLocaleString("de-DE") + ` (${z.zuletzt_neu} neue Werte)` : "noch nichts"}
+      · gespeichert: ${bestand.toLocaleString("de-DE")} Messwerte${z.unbekannt ? `<br>Nicht ausgewertet: ${esc(z.unbekannt)}` : ""}</div>
+    <button class="klein gefahr schreiben" id="ghNeuerSchluessel" style="margin-top:8px">Neuen Schlüssel erzeugen</button>`;
+    $("ghSchritte").querySelectorAll("[data-kopie]").forEach(b => b.onclick = async () => {
+      try { await navigator.clipboard.writeText(b.dataset.kopie); b.textContent = "✓ Kopiert"; }
+      catch (e) { await frage(`<code style="word-break:break-all">${esc(b.dataset.kopie)}</code>`, [{text: "OK", wert: null}]); }
+    });
+    $("ghNeuerSchluessel").onclick = async () => {
+      if (!await bestaetigen("Neuen Schlüssel erzeugen? Health Auto Export muss danach den neuen bekommen – der alte gilt nicht mehr.", "Neu erzeugen", true)) return;
+      await api("POST", "api/gesundheit/zugang", {}); ladeGesundheit();
+    };
+    if (!bestand) $("ghEinrichtung").open = true;
+  }
+  $("ghAuswertung").hidden = !bestand;
+  if (bestand) await ladeGesundheitAuswertung();
+}
+$("ghEinrichten").onclick = async () => {
+  try { await api("POST", "api/gesundheit/zugang", {}); await ladeGesundheit(); $("ghEinrichtung").open = true; }
+  catch (e) { melden("ghMeldung", e.message, true); }
+};
+$("ghTage").onchange = () => ladeGesundheitAuswertung();
+$("ghMed").onchange = () => ladeGesundheitAuswertung();
+
+// Diagramm mit einer Reihe – Säulen (ab 0) oder Linie mit Punkten (Achse um die Werte herum).
+// Wenig Messwerte: blasse Säule bzw. leerer Punkt. Wert beim Antippen/Darüberfahren.
+function ghSaeulen(punkte, {beschrift, einheit, stellen, minN = 8, hoehe = 150, linie = false}) {
+  const werte = punkte.map(p => p.mittel).filter(w => w !== null);
+  if (!werte.length) return `<div class="info">Noch keine Messwerte in diesem Bereich.</div>`;
+  const max0 = Math.max(...werte), min = Math.min(...werte);
+  const spanne = (max0 - min) || max0 * 0.1 || 1;
+  const max = linie ? max0 + spanne * 0.15 : max0;
+  const unten = linie ? Math.max(0, min - spanne * 0.25) : 0;   // Säulen immer ab 0
+  const b = 340, links = 34, oben = 8, h = hoehe, breite = (b - links) / punkte.length;
+  const y = w => oben + h - (w - unten) / (max - unten || 1) * h;
+  const linien = (linie ? [min, max0] : [max0 / 2, max0]).map(w =>
+    `<line x1="${links}" x2="${b}" y1="${y(w)}" y2="${y(w)}" stroke="var(--linie)" stroke-width="1"/>
+     <text x="${links - 4}" y="${y(w) + 4}" text-anchor="end" font-size="10" fill="var(--leise)">${ghZahl(w, stellen)}</text>`).join("");
+  const mitte = i => links + i * breite + breite / 2;
+  if (linie) {
+    const pfad = punkte.map((p, i) => p.mittel === null ? null : `${mitte(i)},${y(p.mittel)}`);
+    const segmente = [];
+    let akt = [];
+    pfad.forEach(pt => { if (pt) akt.push(pt); else { if (akt.length > 1) segmente.push(akt); akt = []; } });
+    if (akt.length > 1) segmente.push(akt);
+    const punkteSvg = punkte.map((p, i) => p.mittel === null ? "" : `<g><title>${beschrift(p)}: ${ghZahl(p.mittel, stellen)} ${einheit} (${p.n} Messungen)</title>
+      <rect x="${links + i * breite}" y="${oben}" width="${breite}" height="${h}" fill="transparent"/>
+      <circle cx="${mitte(i)}" cy="${y(p.mittel)}" r="4.5" fill="${p.n < minN ? "var(--karte)" : "var(--akzent)"}" stroke="var(--akzent)" stroke-width="2"/></g>`).join("");
+    const achseL = punkte.map((p, i) => i % Math.ceil(punkte.length / 8) === 0
+      ? `<text x="${mitte(i)}" y="${oben + h + 14}" text-anchor="middle" font-size="10" fill="var(--leise)">${beschrift(p, true)}</text>` : "").join("");
+    return `<svg viewBox="0 0 ${b} ${h + oben + 20}" style="width:100%;max-width:520px;display:block">${linien}
+      ${segmente.map(sg => `<polyline points="${sg.join(" ")}" fill="none" stroke="var(--akzent)" stroke-width="2" stroke-linejoin="round"/>`).join("")}
+      ${punkteSvg}${achseL}</svg>`;
+  }
+  const saeulen = punkte.map((p, i) => {
+    if (p.mittel === null) return "";
+    const x = links + i * breite + 2, hh = Math.max(2, oben + h - y(p.mittel)), blass = p.n < minN;
+    return `<g><title>${beschrift(p)}: ${ghZahl(p.mittel, stellen)} ${einheit} (${p.n} Messungen)</title>
+      <rect x="${x - 1}" y="${oben}" width="${breite}" height="${h}" fill="transparent"/>
+      <path d="M${x},${oben + h} V${oben + h - hh + 4} q0,-4 4,-4 h${breite - 12} q4,0 4,4 V${oben + h} Z"
+        fill="var(--akzent)" opacity="${blass ? 0.3 : 1}"/></g>`;
+  }).join("");
+  const achse = punkte.map((p, i) => i % Math.ceil(punkte.length / 8) === 0
+    ? `<text x="${links + i * breite + breite / 2}" y="${oben + h + 14}" text-anchor="middle" font-size="10" fill="var(--leise)">${beschrift(p, true)}</text>` : "").join("");
+  return `<svg viewBox="0 0 ${b} ${h + oben + 20}" style="width:100%;max-width:520px;display:block">${linien}${saeulen}${achse}</svg>`;
+}
+function ghVergleich(paare, m, info) {
+  // zwei Werte nebeneinander (z. B. On ↔ Off), mit Differenz
+  const [a, b] = paare;
+  if (!a.wert.n || !b.wert.n) return `<div class="info">Zu wenige Messwerte (${a.wert.n} / ${b.wert.n}).</div>`;
+  const diff = b.wert.mittel - a.wert.mittel, proz = diff / a.wert.mittel * 100;
+  const zeile = p => `<div style="display:flex;align-items:center;gap:8px;margin:4px 0">
+    <span style="width:84px">${p.name}</span>
+    <span style="flex:1;height:14px;border-radius:0 4px 4px 0;background:${p.farbe};max-width:${Math.round(p.wert.mittel / Math.max(a.wert.mittel, b.wert.mittel) * 100)}%"></span>
+    <b style="min-width:70px;text-align:right">${ghZahl(p.wert.mittel, m.stellen)} ${m.einheit}</b></div>`;
+  return zeile(a) + zeile(b) + `<div class="info">${info(diff, proz)} · ${a.wert.n} bzw. ${b.wert.n} Messungen</div>`;
+}
+async function ladeGesundheitAuswertung() {
+  const q = new URLSearchParams({tage: $("ghTage").value});
+  if ($("ghMed").value) q.set("medikament", $("ghMed").value);
+  let a;
+  try { a = ghDaten = await api("GET", `api/gesundheit/auswertung?${q}`); } catch (e) { melden("ghMeldung", e.message, true); return; }
+  if (!$("ghMed").options.length || $("ghMed").dataset.n != a.medikamente.length) {
+    $("ghMed").innerHTML = a.medikamente.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join("");
+    $("ghMed").dataset.n = a.medikamente.length;
+  }
+  if (a.medikament) $("ghMed").value = a.medikament.id;
+  const M = a.metriken, m = M[ghMetrik], wk = a.wirkkurve[ghMetrik] || [];
+  const knopf = k => `<button class="klein${k === ghMetrik ? " primaer" : ""}" data-gh-metrik="${k}">${M[k].name}</button>`;
+  const vgl = (k, x, y, nx, ny, fx, fy) => ghVergleich([{name: nx, wert: x, farbe: fx}, {name: ny, wert: y, farbe: fy}], M[k],
+    (diff, proz) => `${ny} ${diff >= 0 ? "+" : "−"}${ghZahl(Math.abs(diff), M[k].stellen)} ${M[k].einheit} (${proz >= 0 ? "+" : "−"}${ghZahl(Math.abs(proz), 0)} %)`);
+  const z = a.zustand[ghMetrik] || {}, v = a.verspaetung[ghMetrik] || {};
+  const leer = {mittel: null, n: 0};
+  $("ghInhalt").innerHTML = `
+    <div class="reihe" style="flex-wrap:wrap;gap:6px;margin:4px 0 10px">${["gehtempo", "schrittlaenge", "doppelschritt", "asymmetrie"].map(knopf).join("")}</div>
+    <h3>Wirkkurve: ${m.name} nach der Einnahme</h3>
+    <div class="info">Minuten seit der letzten Einnahme von ${esc(a.medikament ? a.medikament.name : "allen Medikamenten")} (${a.einnahmen} Einnahmen). ${m.hoeher_besser === false ? "Niedriger ist besser." : "Höher ist besser."} Leere Punkte: wenige Messungen.</div>
+    ${ghSaeulen(wk, {beschrift: (p, kurz) => kurz ? `${p.von}′` : `${p.von}–${p.bis} Min.`, einheit: m.einheit, stellen: m.stellen, linie: true})}
+    <h3 style="margin-top:14px">Tagebuch: On ↔ Off</h3>
+    ${a.tagebuch_eintraege ? vgl(ghMetrik, z.on || leer, z.off || leer, "On", "Off", "var(--on)", "var(--off)")
+      : `<div class="info">Noch keine On/Off-Einträge im Tagebuch in diesem Zeitraum.</div>`}
+    <div class="info">Messwerte ± 30 Minuten um deine Tagebuch-Einträge.</div>
+    <h3 style="margin-top:14px">Pünktlich ↔ spät genommen</h3>
+    ${vgl(ghMetrik, v.puenktlich || leer, v.spaet || leer, "pünktlich", "≥ 30 Min. spät", "var(--akzent)", "var(--warn)")}
+    <div class="info">Messwerte in der Stunde vor der tatsächlichen Einnahme.</div>
+    <h3 style="margin-top:14px">Schritte im Tagesverlauf</h3>
+    ${ghSaeulen((a.tagesprofil.schritte || []).slice(5, 23), {beschrift: (p, kurz) => kurz ? `${p.stunde}` : `${p.stunde}–${p.stunde + 1} Uhr`, einheit: "Schritte", stellen: 0, minN: 1, hoehe: 110})}
+    <div class="info">Durchschnitt je Stunde über ${a.tage} Tage. Median ${m.name}: ${ghZahl((a.kennzahlen[ghMetrik] || {}).median, m.stellen)} ${m.einheit} (${((a.kennzahlen[ghMetrik] || {}).n || 0).toLocaleString("de-DE")} Messungen).</div>`;
+  $("ghInhalt").querySelectorAll("[data-gh-metrik]").forEach(b => b.onclick = () => { ghMetrik = b.dataset.ghMetrik; ladeGesundheitAuswertung(); });
+}
 
 // ---------------- Medikamente ----------------
 let medDaten = [];

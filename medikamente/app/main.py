@@ -15,7 +15,7 @@ from aiohttp import web
 from db import Datenbank
 from dienst import Dienst
 from ha import HomeAssistant
-from web import app_erstellen
+from web import HEALTH_PORT, app_erstellen, health_app_erstellen
 
 OPTIONEN_DATEI = os.environ.get("OPTIONEN_DATEI", "/data/options.json")
 PORT = int(os.environ.get("PORT", "8099"))
@@ -127,6 +127,15 @@ async def main():
         await runner.setup()
         await web.TCPSite(runner, "0.0.0.0", PORT).start()
         _LOGGER.info("Weboberfläche auf Port %d", PORT)
+
+        # Empfang für Health Auto Export (eigener Port, nur mit Schlüssel)
+        health = web.AppRunner(health_app_erstellen(d), access_log=None)
+        await health.setup()
+        try:
+            await web.TCPSite(health, "0.0.0.0", HEALTH_PORT).start()
+            _LOGGER.info("Empfang für Apple Health auf Port %d", HEALTH_PORT)
+        except OSError as e:
+            _LOGGER.warning("Empfang für Apple Health nicht gestartet: %s", e)
 
         await asyncio.gather(
             d.takt(),

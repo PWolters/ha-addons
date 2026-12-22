@@ -24,7 +24,7 @@ Beispieldaten.
 3. [Der Tag – Reiter „Heute“](#3-der-tag--reiter-heute)
 4. [Erinnerung und Eskalation](#4-erinnerung-und-eskalation)
 5. [Einnahme und Essen](#5-einnahme-und-essen)
-6. [Tagebuch: Einnahmen, Beweglichkeit und Schlaf](#6-tagebuch-einnahmen-beweglichkeit-und-schlaf)
+6. [Tagebuch: Einnahmen, Beweglichkeit, Schlaf und Bewegungsdaten](#6-tagebuch-einnahmen-beweglichkeit-schlaf-und-bewegungsdaten)
 7. [Medikamente und Vorrat](#7-medikamente-und-vorrat)
 8. [Ärzte und Rezepte](#8-ärzte-und-rezepte)
 9. [Der Einnahmeplan](#9-der-einnahmeplan)
@@ -305,7 +305,7 @@ Für eigene Dashboards gibt es den Sensor `sensor.medikamente_<person>_essen`
 
 ---
 
-## 6. Tagebuch: Einnahmen, Beweglichkeit und Schlaf
+## 6. Tagebuch: Einnahmen, Beweglichkeit, Schlaf und Bewegungsdaten
 
 ### 6.1 Eintragen
 
@@ -342,6 +342,43 @@ holt jeweils eine weitere Woche dazu.
 - **✕** löscht einen Eintrag, **✎** ändert Beginn und Ende einer Schlafphase.
 
 ---
+
+### 6.3 Bewegung & Medikation (Apple Health)
+
+Die Karte **📈 Bewegung & Medikation** im Tagebuch verknüpft die Gangwerte aus
+Apple Health mit den Einnahmen und dem Tagebuch. Das iPhone misst beim Gehen
+(in der Hosentasche) **Gehgeschwindigkeit, Schrittlänge, Doppelstandphase und
+Gang-Asymmetrie**, die Apple Watch Schritte und Puls.
+
+**Einrichten** (einmalig, App *Health Auto Export* mit Premium-Funktion
+„REST API“):
+
+1. In der Karte **Apple Health verbinden** – die App zeigt URL und Schlüssel.
+2. In Health Auto Export → **Automations** → neue Automation, Typ **REST API**:
+   URL eintragen, unter **Headers** `Authorization` = `Bearer <Schlüssel>`,
+   Format **JSON**, Health Metrics *Walking Speed, Walking Step Length, Walking
+   Double Support Percentage, Walking Asymmetry Percentage, Step Count, Heart
+   Rate*, Zeitraum z. B. die letzten 7 Tage, stündlich. Doppelte Werte werden
+   ignoriert.
+3. Das iPhone muss Home Assistant erreichen (gleiches WLAN oder VPN).
+   Health-Daten gibt iOS nur bei entsperrtem iPhone heraus.
+
+**Auswertung** (Zeitraum 14 Tage bis 3 Monate, Bezug wählbar – vorgegeben ist
+das Medikament mit den meisten Einnahmezeiten):
+
+- **Wirkkurve** – der Messwert nach Minuten seit der letzten Einnahme: wann die
+  Wirkung einsetzt, wann sie nachlässt.
+- **On ↔ Off** – Messwerte ± 30 Minuten um die Tagebucheinträge.
+- **Pünktlich ↔ spät** – Messwerte in der Stunde vor der Einnahme, wenn sie
+  pünktlich bzw. mindestens 30 Minuten zu spät kam.
+- **Schritte im Tagesverlauf**.
+
+Der **Arztbericht** bekommt dazu einen Abschnitt „Bewegung (Apple Health)“ mit
+Wirkkurve und Tabelle. Alles sind Beobachtungen im Alltag, keine Diagnose –
+gut als Grundlage fürs Gespräch mit der Ärztin oder dem Arzt.
+
+Sensor: `sensor.medikamente_<person>_gehtempo` (Median heute; Attribute
+Schritte heute, Schrittlänge, Doppelstandphase, zuletzt empfangen).
 
 ## 7. Medikamente und Vorrat
 

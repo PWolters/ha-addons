@@ -11,6 +11,7 @@ import os
 import re
 
 import bmp
+import gesundheit
 import mail
 from datetime import datetime, timedelta
 from urllib.parse import quote
@@ -1572,6 +1573,67 @@ class Dienst:
 
     ARZTBESUCH_MINUTEN = 2
 
+    # --- Bewegung aus Apple Health -------------------------------------------
+
+    async def gesundheit_annehmen(self, token, payload):
+        """Daten von Health Auto Export übernehmen. Gibt (person, neu, gesamt) zurück."""
+        pers = self.db.gesundheit_person(token) if token else None
+        if not pers:
+            raise PermissionError("Unbekannter Schlüssel")
+        werte, unbekannt = gesundheit.auslesen(payload, self.tz)
+        neu = self.db.gesundheit_speichern(pers, werte, self.text(self.jetzt()), ", ".join(unbekannt))
+        _LOGGER.info("Apple Health für %s: %d Werte, davon %d neu%s", self.db.person(pers)["name"],
+                     len(werte), neu, f" (nicht ausgewertet: {', '.join(unbekannt)[:200]})" if unbekannt else "")
+        if neu:
+            await self.sensoren(erzwingen=True)
+        return pers, neu, len(werte)
+
+    def bezugsmedikament(self, pers):
+        """Standard für die Wirkkurve: das Medikament mit den meisten Einnahmezeiten am Tag."""
+        zaehler = {}
+        for e in self.db.plan(pers):
+            zaehler[e["medikament_id"]] = zaehler.get(e["medikament_id"], 0) + 1
+        return max(zaehler, key=lambda k: (zaehler[k], -k)) if zaehler else None
+
+    def gesundheit_auswertung(self, pers, tage=30, medikament_id=None, bis=None):
+        """Wirkkurve, Tagesprofil, On/Off-Vergleich und Verspätung für die letzten Tage."""
+        bis = bis or self.jetzt()
+        von = bis - timedelta(days=tage)
+        von_t, bis_t = self.text(von), self.text(bis)
+        messwerte = {}
+        for z in self.db.gesundheit_werte(pers, von_t, bis_t):
+            messwerte.setdefault(z["metrik"], []).append((datetime.fromisoformat(z["zeit"]), z["wert"]))
+        medikament_id = medikament_id or self.bezugsmedikament(pers)
+        med = self.db.medikament(medikament_id, pers) if medikament_id else None
+        einnahmen, gruppen = [], []
+        for e in self.db.einnahmen_zeitraum(pers, self.text(von - timedelta(hours=12)), bis_t):
+            if e["status"] != "genommen" or not e["zeitpunkt"]:
+                continue
+            if medikament_id and e["medikament_id"] != medikament_id:
+                continue
+            genommen = datetime.fromisoformat(e["zeitpunkt"][:19])
+            einnahmen.append(genommen)
+            if e["geplant"]:
+                gruppen.append((datetime.fromisoformat(e["geplant"][:16]), genommen))
+        einnahmen = sorted(set(einnahmen))
+        gang = {m: l for m, l in messwerte.items() if m in gesundheit.GANG}
+        tagebuch = [{"zeit": datetime.fromisoformat(t["zeit"][:19]), "zustand": t["zustand"]}
+                    for t in self.db.tagebuch(pers, von_t, bis_t) if t["zustand"] in ("on", "off", "dyskinesie")]
+        return {
+            "von": von_t, "bis": bis_t, "tage": tage,
+            "medikament": {"id": med["id"], "name": f"{med['name']} {med['staerke'] or ''}".strip()} if med else None,
+            "einnahmen": len(einnahmen),
+            "metriken": {k: {"name": v[0], "einheit": v[1], "stellen": v[2], "hoeher_besser": v[3]}
+                         for k, v in gesundheit.METRIKEN.items()},
+            "kennzahlen": gesundheit.kennzahlen(messwerte),
+            "wirkkurve": gesundheit.wirkkurve(gang, einnahmen),
+            "tagesprofil": gesundheit.tagesprofil({m: l for m, l in messwerte.items()
+                                                   if m in ("schritte", "gehtempo")}),
+            "zustand": gesundheit.zustand_vergleich(gang, tagebuch),
+            "tagebuch_eintraege": len(tagebuch),
+            "verspaetung": gesundheit.verspaetung(gang, gruppen),
+        }
+
     # --- Arzttermine --------------------------------------------------------
 
     def termin_hinweise(self, p, t, heute=None):
@@ -2252,6 +2314,23 @@ class Dienst:
     async def _sensoren_person(self, person, jetzt):
         pers, name = person["id"], person["name"]
         ps = slug(name)
+        if self.db.gesundheit_zugang(pers):
+            heute = jetzt.strftime("%Y-%m-%d")
+            werte = {}
+            for z in self.db.gesundheit_werte(pers, heute, heute + "T99"):
+                werte.setdefault(z["metrik"], []).append(z["wert"])
+            tempo = werte.get("gehtempo")
+            await self.ha.zustand_setzen(f"sensor.medikamente_{ps}_gehtempo",
+                                         round(sorted(tempo)[len(tempo) // 2], 2) if tempo else "unknown", {
+                "friendly_name": f"{name}: Gehgeschwindigkeit heute (Median)", "unit_of_measurement": "km/h",
+                "icon": "mdi:walk", "state_class": "measurement",
+                "messungen": len(tempo or []),
+                "schritte_heute": int(sum(werte.get("schritte", []))),
+                "schrittlaenge_cm": round(sorted(werte["schrittlaenge"])[len(werte["schrittlaenge"]) // 2])
+                if werte.get("schrittlaenge") else None,
+                "doppelstandphase_prozent": round(sorted(werte["doppelschritt"])[len(werte["doppelschritt"]) // 2], 1)
+                if werte.get("doppelschritt") else None,
+                "zuletzt_empfangen": (self.db.gesundheit_zugang(pers) or {}).get("zuletzt")})
         t = next(iter(self.db.arzttermine(pers, self.text(jetzt)[:16])), None)
         await self.ha.zustand_setzen(f"sensor.medikamente_{ps}_naechster_arzttermin",
                                      self.lokal(t["beginn"]).isoformat() if t else "unknown", {
