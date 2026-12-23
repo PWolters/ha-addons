@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Zeiterfassung</title>
+<style>
+  :root { --bg:#f5f5f5; --karte:#fff; --text:#212121; --leise:#666; --linie:#e0e0e0; --akzent:#0277bd;
+          --ok:#2e7d32; --warn:#b45309; --fehler:#c62828; --flaeche:#eef3f6; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#111; --karte:#1c1c1c; --text:#e8e8e8; --leise:#a6a6a6; --linie:#333; --akzent:#29b6f6;
+            --ok:#66bb6a; --warn:#ffb74d; --fehler:#ef7070; --flaeche:#262b2e; } }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  [hidden] { display:none !important; }
+  body { margin:0; font:16px/1.45 -apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:860px; margin:0 auto; padding:14px 12px 96px; }
+  h1 { font-size:22px; font-weight:600; margin:4px 0 12px; }
+  h2 { font-size:18px; font-weight:600; margin:0 0 10px; }
+  h3 { font-size:15px; font-weight:600; margin:18px 0 6px; }
+  .karte { background:var(--karte); border:1px solid var(--linie); border-radius:12px; padding:16px; margin-bottom:12px; }
+  .leise { color:var(--leise); font-size:14px; }
+  .warn { color:var(--warn); } .fehler { color:var(--fehler); } .ok { color:var(--ok); }
+  button, select, input, textarea { font:inherit; color:var(--text); background:var(--karte);
+    border:1px solid var(--linie); border-radius:8px; min-height:44px; padding:8px 12px; }
+  input, select, textarea { width:100%; min-width:0; }
+  input[type=checkbox] { width:22px; min-height:22px; margin:0; flex:none; }
+  button { cursor:pointer; } button:disabled { opacity:.5; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline:3px solid var(--akzent); outline-offset:1px; }
+  .haupt { background:var(--akzent); border-color:var(--akzent); color:#fff; font-weight:600; }
+  .gruen { background:#2e7d32; border-color:#2e7d32; color:#fff; font-weight:600; }
+  .rot { background:#c62828; border-color:#c62828; color:#fff; font-weight:600; }
+  @media (prefers-color-scheme: dark) { .haupt { color:#06222f; } }
+  .klein { min-height:36px; padding:4px 10px; font-size:14px; }
+  .gross { min-height:60px; font-size:19px; width:100%; }
+  .reihe { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .reihe > .wachs { flex:1 1 130px; }
+  label.feld { display:block; font-size:14px; color:var(--leise); margin-bottom:10px; }
+  label.feld > input, label.feld > select, label.feld > textarea { margin-top:3px; }
+  label.haken { display:flex; gap:10px; align-items:center; margin:8px 0; }
+  .zahl { font-size:28px; font-weight:600; font-variant-numeric:tabular-nums; line-height:1.2; }
+  .zahlen { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:12px; }
+  .zeile { display:flex; justify-content:space-between; gap:10px; align-items:center; padding:9px 0; border-top:1px solid var(--linie); }
+  .zeile:first-of-type { border-top:0; }
+  .zeile > :first-child { min-width:0; overflow-wrap:anywhere; }
+  .rechts { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .tag { display:grid; grid-template-columns:62px 1fr auto; gap:8px; padding:7px 0; border-top:1px solid var(--linie); }
+  .tag.frei { background:var(--flaeche); margin:0 -8px; padding-left:8px; padding-right:8px; }
+  .buchung { display:block; width:100%; text-align:left; border:0; background:none; padding:3px 0; min-height:30px; }
+  button.buchung { text-decoration:underline; text-decoration-color:var(--linie); text-underline-offset:4px; }
+  .tagraster { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
+  .tagraster label { font-size:13px; text-align:center; color:var(--leise); } .tagraster input { padding:6px 2px; text-align:center; }
+  nav { position:fixed; inset:auto 0 0; background:var(--karte); border-top:1px solid var(--linie); display:flex;
+        justify-content:center; padding-bottom:env(safe-area-inset-bottom); }
+  nav button { flex:1; max-width:150px; border:0; border-radius:0; background:none; min-height:56px; font-size:14px;
+               padding:6px 2px; color:var(--leise); border-top:3px solid transparent; }
+  nav button[aria-current=page] { color:var(--akzent); font-weight:600; border-top-color:var(--akzent); }
+  dialog { border:0; border-radius:14px; padding:18px; width:min(480px,calc(100vw - 24px)); max-height:88vh; overflow:auto;
+           background:var(--karte); color:var(--text); }
+  dialog::backdrop { background:rgba(0,0,0,.5); }
+  .qr { background:#fff; text-align:center; border-radius:8px; padding:6px; } .qr svg { max-width:100%; height:auto; }
+  #toast { position:fixed; left:50%; bottom:80px; transform:translateX(-50%); background:#263238; color:#fff; padding:12px 18px;
+           border-radius:10px; max-width:92vw; z-index:9; }
+  #toast.f { background:#b71c1c; }
+  details > summary { cursor:pointer; padding:8px 0; color:var(--akzent); }
+</style>
+</head>
+<body>
+<main id="inhalt"><p class="leise">Lädt …</p></main>
+<nav id="nav" hidden></nav>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+"use strict";
+const $ = (s, w = document) => w.querySelector(s), $$ = (s, w = document) => [...w.querySelectorAll(s)];
+const E = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const SCHLUESSEL = location.hash.slice(1);
+const WT = ["Mo","Di","Mi","Do","Fr","Sa","So"];
+let S = {}, seite = "", monat = "", zeitPerson = 0, P = null;
+
+async function api(pfad, daten) {
+  let r;
+  try {
+    r = await fetch("api/" + pfad, {method: daten ? "POST" : "GET", body: daten ? JSON.stringify(daten) : undefined,
+      headers: {"Content-Type": "application/json", ...(SCHLUESSEL ? {"X-Schluessel": SCHLUESSEL} : {})}});
+  } catch { throw new Error("Keine Verbindung – es wurde nichts gespeichert"); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.meldung || "Fehler " + r.status);
+  return j;
+}
+let toastUhr;
+function toast(t, f) { const e = $("#toast"); e.textContent = t; e.className = f ? "f" : ""; e.hidden = false;
+  clearTimeout(toastUhr); toastUhr = setTimeout(() => e.hidden = true, f ? 6000 : 2500); }
+async function versuch(fn, knopf) { if (knopf) knopf.disabled = true;
+  try { return await fn(); } catch (e) { toast(e.message, true); } finally { if (knopf) knopf.disabled = false; } }
+
+const hm = (m, v) => (m < 0 ? "−" : v && m > 0 ? "+" : "") + Math.floor(Math.abs(m) / 60) + ":" + String(Math.abs(m) % 60).padStart(2, "0");
+const euro = c => (c / 100).toLocaleString("de-DE", {style: "currency", currency: "EUR"});
+const dat = d => d ? d.slice(8) + "." + d.slice(5, 7) + "." + d.slice(0, 4) : "";
+const zahl = t => { const n = Number(String(t).trim().replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".") || 0);
+  if (isNaN(n)) throw new Error("„" + t + "“ ist keine Zahl"); return n; };
+const std = t => { t = String(t).trim(); const x = t.match(/^(-?)(\d+):([0-5]\d)$/);
+  return x ? (x[1] ? -1 : 1) * (+x[2] * 60 + +x[3]) : Math.round(zahl(t) * 60); };
+const kommt = m => String(m / 60).includes(".") ? hm(m) : String(m / 60);
+const de = n => String(n).replace(".", ",");
+const monatText = m => new Date(m + "-15").toLocaleDateString("de-DE", {month: "long", year: "numeric"});
+const opt = (l, w) => l.map(([k, t]) => `<option value="${E(k)}" ${String(k) === String(w ?? "") ? "selected" : ""}>${E(t)}</option>`).join("");
+const taetOpt = w => opt([["", "Ohne Angabe"], ...S.taetigkeiten.filter(t => t.aktiv || t.id === w).map(t => [t.id, t.name])], w);
+
+function dialog(html, speichern) {
+  const d = $("#dlg"); d.innerHTML = `<form method="dialog">${html}</form>`; d.showModal();
+  const f = $("form", d);
+  $$("[data-zu]", d).forEach(b => b.onclick = () => d.close());
+  f.onsubmit = async ev => { ev.preventDefault(); const b = $("[type=submit]", f);
+    await versuch(async () => { if (await speichern(Object.fromEntries(new FormData(f)), f, ev.submitter) !== false) { d.close(); await zeigen(); } }, b); };
+  return f;
+}
+const knoepfe = t => `<div class="reihe" style="margin-top:14px"><button class="haupt wachs" type="submit">${t}</button><button type="button" class="wachs" data-zu>Abbrechen</button></div>`;
+function frage(text, ja, fn, grund) {
+  dialog(`<p>${E(text)}</p>${grund ? `<label class="feld">Grund<input name="grund" required maxlength="300"></label>` : ""}${knoepfe(ja)}`, fn);
+}
+
+async function laden(pfad, name) {
+  const r = await fetch("api/" + pfad, {headers: SCHLUESSEL ? {"X-Schluessel": SCHLUESSEL} : {}});
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).meldung || "Bericht nicht erstellt");
+  const b = await r.blob(), datei = new File([b], name, {type: b.type});
+  if (matchMedia("(pointer:coarse)").matches && navigator.canShare && navigator.canShare({files: [datei]})) {
+    try { await navigator.share({files: [datei]}); return; } catch (e) { if (e.name === "AbortError") return; } }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+/* ---------- Rahmen ---------- */
+const SEITEN = {ich: ["Meine Zeit", ichSeite], heute: ["Überblick", heuteSeite], zeiten: ["Zeiten", zeitenSeite],
+  personen: ["Personen", personenSeite], mehr: ["Verwaltung", mehrSeite]};
+async function zeigen() {
+  S = await api("start"); monat ||= S.heute.slice(0, 7); document.title = "Zeiterfassung · " + S.organisation;
+  const da = S.leitung ? ["heute", "zeiten", "personen", "mehr"] : [];
+  if (S.person) da.unshift("ich");
+  if (!S.eingerichtet) return einrichten();
+  if (!da.length) { $("#inhalt").innerHTML = `<div class="karte"><h2>Noch nicht zugeordnet</h2><p>Hallo ${E(S.name)}, dein Benutzer gehört noch zu keiner Person. Bitte die Leitung, dich unter „Personen“ zuzuordnen.</p></div>`; return; }
+  if (!da.includes(seite)) seite = da[0];
+  const n = $("#nav"); n.hidden = da.length < 2;
+  n.innerHTML = da.map(x => `<button data-s="${x}" ${x === seite ? 'aria-current="page"' : ""}>${SEITEN[x][0]}</button>`).join("");
+  $$("button", n).forEach(b => b.onclick = () => { seite = b.dataset.s; P = null; versuch(zeigen); scrollTo(0, 0); });
+  await SEITEN[seite][1]($("#inhalt"));
+}
+function einrichten() {
+  $("#inhalt").innerHTML = `<div class="karte"><h2>Zeiterfassung einrichten</h2><p>Die App ist neu. Als Administrator von Home Assistant übernimmst du die Leitung und legst danach die Personen an.</p><button class="haupt gross">Leitung übernehmen</button></div>`;
+  $("#inhalt button").onclick = e => versuch(async () => { await api("einrichten", {}); seite = "personen"; await zeigen(); }, e.target);
+}
+const monatWahl = () => `<div class="reihe" style="margin-bottom:12px"><button class="klein" data-m="-1" aria-label="Voriger Monat">‹</button><input type="month" class="wachs" data-monat value="${monat}" max="${S.heute.slice(0, 7)}"><button class="klein" data-m="1" aria-label="Nächster Monat" ${monat >= S.heute.slice(0, 7) ? "disabled" : ""}>›</button></div>`;
+function monatBinden(w) {
+  $$("[data-m]", w).forEach(b => b.onclick = () => { let [j, m] = monat.split("-").map(Number); m += +b.dataset.m;
+    if (!m) { m = 12; j--; } if (m > 12) { m = 1; j++; } monat = j + "-" + String(m).padStart(2, "0"); versuch(zeigen); });
+  $("[data-monat]", w).onchange = e => { if (e.target.value) { monat = e.target.value; versuch(zeigen); } };
+}
+
+/* ---------- Monatsansicht ---------- */
+function zahlen(m) {
+  const z = [["Gearbeitet", hm(m.ist)]];
+  if (m.gut) z.push(["Gutschrift", hm(m.gut)]);
+  if (m.hat_soll) z.push(["Soll", hm(m.soll)], [m.laufend ? "Konto bis gestern" : "Konto heute", hm(m.saldo, true)]);
+  if (m.urlaub.anspruch) z.push(["Resturlaub", de(m.urlaub.rest) + " Tage"]);
+  if (m.verguetung) z.push(["Vergütung", euro(m.verguetung)]);
+  return `<div class="zahlen">${z.map(([t, w]) => `<div><div class="leise">${t}</div><div class="zahl" style="font-size:21px">${w}</div></div>`).join("")}</div>
+    ${m.grenze.text ? `<p class="${m.grenze.stufe === "ueber" ? "fehler" : m.grenze.stufe ? "warn" : "leise"}">${E(m.grenze.text)}</p>` : ""}
+    ${m.abgeschlossen ? '<p class="leise">Monat abgeschlossen – keine Änderungen mehr möglich.</p>' : ""}`;
+}
+function tageListe(m, heute) {
+  const t = m.tage.filter(t => t.tag <= heute && (t.segmente.length || t.abwesend || t.feiertag)).reverse();
+  if (!t.length) return '<p class="leise">Keine Buchungen in diesem Monat.</p>';
+  return t.map(t => `<div class="tag ${t.wt > 4 || t.feiertag ? "frei" : ""}"><div><b>${WT[t.wt]}</b> ${t.tag.slice(8)}.</div><div>
+    ${t.feiertag ? `<div class="leise">${E(t.feiertag)}</div>` : ""}${t.abwesend ? `<div>${E(S.abwesend[t.abwesend])}</div>` : ""}
+    ${t.segmente.map(z => { const x = `${z.von_text}–${z.bis_text || (z.laeuft ? "läuft" : "?")} ${z.art === "pause" ? "Pause" : E(z.taetigkeit_name || "")}${z.pause ? ` (Pause ${z.pause} min)` : ""}${z.geaendert ? " · geändert" : ""}${z.notiz ? " · " + E(z.notiz) : ""}`;
+      return m.abgeschlossen || z.laeuft ? `<span class="buchung ${z.art === "pause" ? "leise" : ""}">${x}</span>` : `<button class="buchung ${z.art === "pause" ? "leise" : ""}" data-z="${z.id}">${x}</button>`; }).join("")}
+    ${t.hinweise.map(h => `<div class="warn">${E(h)}</div>`).join("")}</div><div class="rechts">${t.ist || t.gut ? hm(t.ist + t.gut) : ""}</div></div>`).join("");
+}
+function zeitDialog(z, titel, knopf, senden, loeschen) {
+  const f = dialog(`<h2>${titel}</h2><label class="feld">Von<input type="datetime-local" name="von" required value="${z?.von_iso || S.heute + "T09:00"}"></label>
+    <label class="feld">Bis<input type="datetime-local" name="bis" required value="${z?.bis_iso || (z ? z.von_iso : S.heute + "T12:00")}"></label>
+    ${z?.art === "pause" ? '<input type="hidden" name="pause" value="0">' : `<label class="feld">Pause in Minuten<input name="pause" inputmode="numeric" value="${z?.pause || 0}"></label>
+    <label class="feld">Tätigkeit<select name="taetigkeit">${taetOpt(z?.taetigkeit)}</select></label>`}
+    <label class="feld">Grund<input name="grund" required maxlength="300" placeholder="z. B. Gehen vergessen"></label>${knoepfe(knopf)}
+    ${loeschen ? '<button type="button" class="fehler" id="weg" style="margin-top:10px;width:100%">Buchung löschen</button>' : ""}`,
+    d => senden({...d, pause: Math.round(zahl(d.pause)), taetigkeit: +d.taetigkeit || null}));
+  if (loeschen) $("#weg").onclick = e => { const g = f.grund.value.trim(); if (!g) { toast("Bitte einen Grund angeben", true); f.grund.focus(); return; }
+    versuch(async () => { await loeschen(g); $("#dlg").close(); await zeigen(); }, e.target); };
+}
+const segment = (m, id) => m.tage.flatMap(t => t.segmente).find(z => z.id === +id);
+
+/* ---------- Meine Zeit ---------- */
+async function ichSeite(w) {
+  const [m, a] = await Promise.all([api("monat?monat=" + monat), api("antraege")]);
+  const s = S.status, akt = S.taetigkeiten.filter(t => t.aktiv);
+  const st = {aus: ["Nicht eingestempelt", ""], arbeit: ["Arbeitet seit " + s.seit, "ok"], pause: ["Pause seit " + s.seit, "warn"]}[s.zustand];
+  const status = {offen: "wartet auf die Leitung", genehmigt: "genehmigt", abgelehnt: "abgelehnt"};
+  w.innerHTML = `<h1>${E(S.person.name)}</h1><div class="karte"><div class="${st[1]}" style="font-weight:600">${st[0]}</div>
+    <div class="zahl">${hm(s.heute_min)} <span class="leise">Std. heute</span></div>
+    ${akt.length && s.zustand !== "pause" ? `<label class="feld" style="margin-top:12px">Tätigkeit<select id="taet">${taetOpt(s.taetigkeit ?? localLetzte())}</select></label>` : '<div style="height:12px"></div>'}
+    <div class="reihe">${{aus: '<button class="gruen gross" data-a="kommen">Kommen</button>',
+      arbeit: '<button class="gross wachs" data-a="pause">Pause</button><button class="rot gross wachs" data-a="gehen">Gehen</button>',
+      pause: '<button class="gruen gross wachs" data-a="weiter">Weiter arbeiten</button><button class="rot gross wachs" data-a="gehen">Gehen</button>'}[s.zustand]}</div></div>
+    <div class="reihe" style="margin-bottom:12px"><button class="wachs" id="nach">Zeit nachtragen</button><button class="wachs" id="abw">Urlaub oder krank</button></div>
+    ${a.antraege.some(x => x.status === "offen") || a.abwesenheiten.length || a.antraege.length ? `<div class="karte"><h2>Anträge</h2>
+      ${[...a.antraege.slice(0, 6).map(x => ["antrag", x, `Korrektur ${x.text.von} bis ${x.text.bis.slice(11)}`]), ...a.abwesenheiten.slice(0, 6).map(x => ["abwesenheit", x, `${S.abwesend[x.art]} ${dat(x.von)}${x.bis !== x.von ? " bis " + dat(x.bis) : x.halb ? " (halber Tag)" : ""}`])]
+        .map(([t, x, text]) => `<div class="zeile"><div>${E(text)}<div class="${{offen: "warn", genehmigt: "ok", abgelehnt: "fehler"}[x.status]}">${status[x.status]}${x.antwort ? ": " + E(x.antwort) : ""}</div></div>${x.status === "offen" ? `<button class="klein" data-zurueck="${t}:${x.id}">Zurückziehen</button>` : ""}</div>`).join("")}</div>` : ""}
+    <div class="karte"><h2>Monat</h2>${monatWahl()}${zahlen(m)}<h3>Buchungen</h3><p class="leise">Etwas stimmt nicht? Buchung antippen und Korrektur beantragen.</p>${tageListe(m, S.heute)}
+      <button id="pdf" style="margin-top:14px">Stundenzettel als PDF</button></div>`;
+  monatBinden(w);
+  $$("[data-a]", w).forEach(b => b.onclick = () => versuch(async () => { const t = $("#taet")?.value;
+    if (t) try { localStorage.setItem("taet", t); } catch {}
+    await api("stempeln", {aktion: b.dataset.a, taetigkeit: +t || null}); toast({kommen: "Eingestempelt", pause: "Pause", weiter: "Weiter geht’s", gehen: "Ausgestempelt"}[b.dataset.a]); await zeigen(); }, b));
+  if ($("#taet")) $("#taet").onchange = e => { if (s.zustand === "arbeit") versuch(async () => { await api("stempeln", {aktion: "taetigkeit", taetigkeit: +e.target.value || null}); toast("Tätigkeit gewechselt"); await zeigen(); }); };
+  const antrag = z => zeitDialog(z, z ? "Korrektur beantragen" : "Zeit nachtragen", "Beantragen", async d => { await api("antrag", {...d, zeit: z?.id}); toast("Antrag gesendet"); });
+  $("#nach").onclick = () => antrag(); $$("[data-z]", w).forEach(b => b.onclick = () => antrag(segment(m, b.dataset.z)));
+  $("#abw").onclick = () => abwesenheitDialog();
+  $$("[data-zurueck]", w).forEach(b => b.onclick = () => versuch(async () => { const [was, id] = b.dataset.zurueck.split(":"); await api("zurueckziehen", {was, id: +id}); await zeigen(); }, b));
+  $("#pdf").onclick = e => versuch(() => laden("zettel?monat=" + monat, `Stundenzettel ${monat}.pdf`), e.target);
+}
+function localLetzte() { try { return +localStorage.getItem("taet") || ""; } catch { return ""; } }
+function abwesenheitDialog(person) {
+  dialog(`<h2>Abwesenheit ${person ? "eintragen" : "melden"}</h2><label class="feld">Art<select name="art">${opt(Object.entries(S.abwesend), "urlaub")}</select></label>
+    <div class="reihe"><label class="feld wachs">Von<input type="date" name="von" required value="${S.heute}"></label><label class="feld wachs">Bis<input type="date" name="bis" required value="${S.heute}"></label></div>
+    <label class="haken"><input type="checkbox" name="halb"> Nur ein halber Tag</label>
+    <label class="feld">Notiz (keine Diagnosen)<input name="notiz" maxlength="300"></label>${knoepfe(person ? "Eintragen" : "Beantragen")}`,
+    async d => { await api("abwesenheit", {...d, halb: !!d.halb, person}); toast(person ? "Eingetragen" : "Antrag gesendet"); });
+}
+
+/* ---------- Überblick ---------- */
+async function heuteSeite(w) {
+  const u = await api("leitung/ueberblick");
+  const zust = p => p.status.zustand === "arbeit" ? `<span class="ok">arbeitet seit ${p.status.seit}</span>` : p.status.zustand === "pause" ? `<span class="warn">Pause seit ${p.status.seit}</span>` : p.abwesend ? E(S.abwesend[p.abwesend]) : '<span class="leise">nicht da</span>';
+  const offen = [...u.antraege.map(a => ["antrag", a, `Korrektur: ${a.text.von} bis ${a.text.bis}, Pause ${a.text.pause} min, ${a.text.taetigkeit}`, a.grund, a.alt && `Bisher: ${a.alt.von} bis ${a.alt.bis}, Pause ${a.alt.pause} min, ${a.alt.taetigkeit}`]),
+    ...u.abwesenheiten.map(a => ["abwesenheit", a, `${S.abwesend[a.art]}: ${dat(a.von)}${a.bis !== a.von ? " bis " + dat(a.bis) : a.halb ? " (halber Tag)" : ""}`, a.notiz])];
+  const hin = u.personen.filter(p => p.hinweise.length || p.grenze.stufe);
+  w.innerHTML = `<h1>${E(S.organisation)}</h1>
+    ${offen.length ? `<div class="karte"><h2>Offene Anträge</h2>${offen.map(([t, a, text, grund, alt]) => `<div class="zeile" style="flex-wrap:wrap"><div style="flex:1 1 260px"><b>${E(a.name)}</b><div>${E(text)}</div>${alt ? `<div class="leise">${E(alt)}</div>` : ""}${grund ? `<div class="leise">„${E(grund)}“</div>` : ""}</div><div class="reihe"><button class="klein gruen" data-ja="${t}:${a.id}">Genehmigen</button><button class="klein" data-nein="${t}:${a.id}">Ablehnen</button></div></div>`).join("")}</div>` : ""}
+    <div class="karte"><h2>Heute</h2>${u.personen.map(p => `<div class="zeile"><div><b>${E(p.name)}</b><div>${zust(p)}</div></div><div class="rechts">${hm(p.status.heute_min)}<div class="leise">Monat ${hm(p.ist)}${p.saldo !== null ? ` · Konto ${hm(p.saldo, true)}` : ""}</div></div></div>`).join("") || '<p class="leise">Noch keine Personen angelegt.</p>'}</div>
+    ${hin.length ? `<div class="karte"><h2>Bitte prüfen (${monatText(S.heute.slice(0, 7))})</h2>${hin.map(p => `<div class="zeile"><div><b>${E(p.name)}</b>${p.hinweise.map(h => `<div class="warn">${E(h)}</div>`).join("")}${p.grenze.stufe ? `<div class="${p.grenze.stufe === "ueber" ? "fehler" : "warn"}">${E(p.grenze.text)}</div>` : ""}</div><button class="klein" data-p="${p.id}">Zeiten</button></div>`).join("")}</div>` : ""}`;
+  const e = (x, ja, antwort) => { const [was, id] = x.split(":"); return api("leitung/entscheiden", {was, id: +id, ja, antwort}); };
+  $$("[data-ja]", w).forEach(b => b.onclick = () => versuch(async () => { await e(b.dataset.ja, true); toast("Genehmigt"); await zeigen(); }, b));
+  $$("[data-nein]", w).forEach(b => b.onclick = () => frage("Antrag ablehnen?", "Ablehnen", d => e(b.dataset.nein, false, d.grund), true));
+  $$("[data-p]", w).forEach(b => b.onclick = () => { zeitPerson = +b.dataset.p; seite = "zeiten"; monat = S.heute.slice(0, 7); versuch(zeigen); });
+}
+
+/* ---------- Zeiten ---------- */
+async function zeitenSeite(w) {
+  const {personen} = await api("leitung/personen");
+  if (!personen.length) { w.innerHTML = '<h1>Zeiten</h1><div class="karte">Lege zuerst unter „Personen“ jemanden an.</div>'; return; }
+  if (!personen.some(p => p.id === zeitPerson)) zeitPerson = personen[0].id;
+  const m = await api(`monat?person=${zeitPerson}&monat=${monat}`);
+  w.innerHTML = `<h1>Zeiten und Berichte</h1><div class="karte"><label class="feld">Person<select id="wer">${opt(personen.map(p => [p.id, p.name + (p.aktiv ? "" : " (inaktiv)")]), zeitPerson)}</select></label>${monatWahl()}${zahlen(m)}
+    <div class="reihe" style="margin:14px 0">${m.abgeschlossen ? "" : '<button id="neu">Zeit eintragen</button><button id="abw">Abwesenheit</button>'}<button id="zettel">Stundenzettel (PDF)</button></div>${tageListe(m, S.heute)}
+    ${m.taetigkeiten.length ? `<h3>Tätigkeiten</h3>${m.taetigkeiten.map(([n, v]) => `<div class="zeile"><div>${E(n)}</div><div class="rechts">${hm(v)}</div></div>`).join("")}` : ""}</div>
+    <div class="karte"><h2>Monatsbericht ${monatText(monat)}</h2><p class="leise">Alle Personen: Übersicht, Stundenzettel und Vergütung.</p><div class="reihe"><button class="haupt" id="bpdf">PDF</button><button class="haupt" id="bxls">Excel</button>
+    ${m.abgeschlossen ? '<button id="auf">Monat wieder öffnen</button>' : monat < S.heute.slice(0, 7) ? '<button id="zu">Monat abschließen</button>' : ""}</div></div>`;
+  monatBinden(w);
+  $("#wer").onchange = e => { zeitPerson = +e.target.value; versuch(zeigen); };
+  const sp = z => zeitDialog(z, z ? "Buchung ändern" : "Zeit eintragen", "Speichern", async d => { await api("leitung/zeit", {...d, id: z?.id, person: zeitPerson, notiz: z?.notiz}); toast("Gespeichert"); },
+    z && (grund => api("leitung/zeit", {loeschen: true, id: z.id, grund})));
+  $$("[data-z]", w).forEach(b => b.onclick = () => sp(segment(m, b.dataset.z)));
+  if ($("#neu")) { $("#neu").onclick = () => sp(); $("#abw").onclick = () => abwesenheitDialog(zeitPerson); }
+  $("#zettel").onclick = e => versuch(() => laden(`zettel?person=${zeitPerson}&monat=${monat}`, `Stundenzettel ${monat}.pdf`), e.target);
+  $("#bpdf").onclick = e => versuch(() => laden(`leitung/bericht?monat=${monat}`, `Zeiterfassung ${monat}.pdf`), e.target);
+  $("#bxls").onclick = e => versuch(() => laden(`leitung/bericht?format=xlsx&monat=${monat}`, `Zeiterfassung ${monat}.xlsx`), e.target);
+  if ($("#zu")) $("#zu").onclick = () => frage(`${monatText(monat)} für alle Personen abschließen? Danach sind keine Änderungen mehr möglich.`, "Abschließen", () => api("leitung/einstellung", {was: "abschluss", monat}));
+  if ($("#auf")) $("#auf").onclick = () => frage(`${monatText(monat)} wieder öffnen?`, "Öffnen", d => api("leitung/einstellung", {was: "abschluss", monat, oeffnen: true, grund: d.grund}), true);
+}
+
+/* ---------- Personen ---------- */
+async function personenSeite(w) {
+  const {personen, nutzer} = await api("leitung/personen");
+  const p = personen.find(x => x.id === P);
+  if (!p) {
+    w.innerHTML = `<h1>Personen</h1><button class="haupt" id="neu" style="margin-bottom:12px">Person anlegen</button><div class="karte">${personen.map(p => { const v = p.vertraege.at(-1);
+      return `<div class="zeile"><div><b>${E(p.name)}</b> ${p.aktiv ? "" : '<span class="leise">inaktiv</span>'}<div class="leise">${v ? E(S.arten[v.art]) : '<span class="warn">Regelung fehlt</span>'} · ${[p.pin && "PIN", p.karten.length && "NFC", p.link && "Handy", p.ha_user && "HA-Benutzer"].filter(Boolean).join(", ") || "noch kein Zugang"}</div></div><button class="klein" data-p="${p.id}">Öffnen</button></div>`; }).join("") || '<p class="leise">Noch niemand angelegt.</p>'}</div>`;
+    $("#neu").onclick = () => personDialog(null, nutzer);
+    $$("[data-p]", w).forEach(b => b.onclick = () => { P = +b.dataset.p; versuch(zeigen); scrollTo(0, 0); });
+    return;
+  }
+  const soll = v => v.soll_art === "keine" ? "kein Soll" : v.soll_art === "monat" ? hm(v.monat_min) + " Std. im Monat" : hm(v.tage.reduce((a, b) => a + b)) + " Std. pro Woche";
+  w.innerHTML = `<button class="klein" id="zurueck">‹ Alle Personen</button><h1 style="margin-top:12px">${E(p.name)}</h1>
+    <div class="karte"><div class="zeile"><div>${p.aktiv ? "Aktiv" : "Inaktiv"} · seit ${dat(p.eintritt)}${p.austritt ? " bis " + dat(p.austritt) : ""}</div><button class="klein" id="stamm">Bearbeiten</button></div></div>
+    <div class="karte"><h2>Zugang</h2>
+      <div class="zeile"><div><b>PIN</b> für das Tablet<div class="leise">${p.pin ? "gesetzt" : "nicht gesetzt"}</div></div><button class="klein" id="pin">${p.pin ? "Ändern" : "Setzen"}</button></div>
+      <div class="zeile"><div><b>Handy-Link</b><div class="leise">${p.link ? "aktiv" : "nicht erstellt"}</div></div><div class="reihe">${p.link ? '<button class="klein" id="linkaus">Sperren</button>' : ""}<button class="klein" id="link">${p.link ? "Neu erstellen" : "Erstellen"}</button></div></div>
+      <div class="zeile"><div><b>NFC-Chip</b><div class="leise">${p.karten.map(k => `${k.text} <button class="klein" data-karte="${E(k.nr)}">Entfernen</button>`).join(" ") || "keiner"}</div></div><button class="klein" id="karte">Anlernen</button></div></div>
+    <div class="karte"><h2>Regelung</h2><p class="leise">Gilt jeweils ab dem Datum. Bei neuem Stundensatz oder Soll eine neue Regelung anlegen, damit alte Monate richtig bleiben.</p>
+      ${[...p.vertraege].reverse().map(v => `<div class="zeile"><div><b>ab ${dat(v.ab)}</b> ${E(S.arten[v.art])}<div class="leise">${soll(v)}${v.satz ? " · " + euro(v.satz) + "/Std." : ""}${v.urlaub ? " · " + de(v.urlaub) + " Urlaubstage" : ""}</div></div><button class="klein" data-v="${v.id}">Bearbeiten</button></div>`).join("")}
+      <button id="vneu" style="margin-top:10px">Neue Regelung</button></div>
+    <div class="karte"><h2>Abwesenheiten</h2>${p.abwesenheiten.map(a => `<div class="zeile"><div>${E(S.abwesend[a.art])} ${dat(a.von)}${a.bis !== a.von ? " bis " + dat(a.bis) : a.halb ? " (halber Tag)" : ""}<div class="leise">${a.status}${a.notiz ? " · " + E(a.notiz) : ""}</div></div><button class="klein" data-abw="${a.id}">Löschen</button></div>`).join("") || '<p class="leise">Keine</p>'}<button id="abw" style="margin-top:10px">Eintragen</button></div>
+    <div class="karte"><h2>Kontobuchungen</h2><p class="leise">Startguthaben, ausgezahlte Überstunden (negativ) oder Resturlaub aus dem Vorjahr.</p>${p.konto.map(k => `<div class="zeile"><div>${dat(k.datum)} · ${E(k.grund)}</div><div class="reihe"><span class="rechts">${k.art === "stunden" ? hm(k.wert, true) + " Std." : de(k.wert) + " Urlaubstage"}</span><button class="klein" data-k="${k.id}">Löschen</button></div></div>`).join("")}<button id="kneu" style="margin-top:10px">Buchung hinzufügen</button></div>`;
+  const zug = (was, x = {}) => api("leitung/zugang", {person: p.id, was, ...x});
+  $("#zurueck").onclick = () => { P = null; versuch(zeigen); };
+  $("#stamm").onclick = () => personDialog(p, nutzer);
+  $("#pin").onclick = () => dialog(`<h2>PIN für ${E(p.name)}</h2><label class="feld">4 bis 8 Ziffern<input name="pin" inputmode="numeric" pattern="\\d{4,8}" autocomplete="off" required></label>${knoepfe("Speichern")}`, async d => { await zug("pin", d); toast("PIN gespeichert"); });
+  const linkNeu = async () => { const r = await zug("link"); await zeigen(); qrZeigen("Handy-Link für " + p.name, r, "Mit dem Handy scannen und die Seite zum Home-Bildschirm hinzufügen. Der Link wird nur jetzt angezeigt und gilt wie ein Schlüssel. Ein neuer Link sperrt den alten."); return false; };
+  $("#link").onclick = e => p.link ? frage("Einen neuen Link erstellen? Der bisherige funktioniert danach nicht mehr.", "Neu erstellen", linkNeu) : versuch(linkNeu, e.target);
+  if ($("#linkaus")) $("#linkaus").onclick = () => frage("Handy-Link sperren?", "Sperren", () => zug("link_aus"));
+  $("#karte").onclick = e => versuch(async () => { await zug("karte"); const n = p.karten.length;
+    dialog(`<h2>Chip jetzt vorhalten</h2><p>Halte den neuen Chip innerhalb von 90 Sekunden an den Leser oder das Terminal.</p>${knoepfe("Fertig")}`, () => {});
+    for (let i = 0; i < 45 && $("#dlg").open; i++) { await new Promise(r => setTimeout(r, 2000)); const x = (await api("leitung/personen")).personen.find(y => y.id === p.id);
+      if (x.karten.length > n) { $("#dlg").close(); toast("Chip zugeordnet"); await zeigen(); break; } } }, e.target);
+  $$("[data-karte]", w).forEach(b => b.onclick = () => frage("Diesen Chip entfernen?", "Entfernen", () => zug("karte_aus", {nr: b.dataset.karte})));
+  $("#vneu").onclick = () => vertragDialog(p); $$("[data-v]", w).forEach(b => b.onclick = () => vertragDialog(p, p.vertraege.find(v => v.id === +b.dataset.v)));
+  $("#abw").onclick = () => abwesenheitDialog(p.id);
+  $$("[data-abw]", w).forEach(b => b.onclick = () => frage("Abwesenheit löschen?", "Löschen", () => api("leitung/abwesenheit-loeschen", {id: +b.dataset.abw})));
+  $("#kneu").onclick = () => dialog(`<h2>Kontobuchung</h2><label class="feld">Konto<select name="art"><option value="stunden">Überstunden (Std.)</option><option value="urlaub">Urlaub (Tage)</option></select></label><label class="feld">Datum<input type="date" name="datum" required value="${S.heute}"></label><label class="feld">Wert, z. B. 5:30 oder -10<input name="wert" required></label><label class="feld">Grund<input name="grund" required maxlength="300"></label>${knoepfe("Speichern")}`,
+    d => api("leitung/konto", {...d, person: p.id, wert: d.art === "stunden" ? std(d.wert) : zahl(d.wert)}));
+  $$("[data-k]", w).forEach(b => b.onclick = () => frage("Kontobuchung löschen?", "Löschen", () => api("leitung/konto", {person: p.id, loeschen: +b.dataset.k})));
+}
+function qrZeigen(titel, r, text) {
+  const d = $("#dlg"); if (d.open) d.close();
+  dialog(`<h2>${E(titel)}</h2><div class="qr">${r.qr}</div><p class="leise">${E(text)}</p><label class="feld">Link<input readonly id="url" value="${E(r.url)}"></label><div class="reihe"><button type="button" class="wachs" id="kopie">Link kopieren</button><button type="submit" class="haupt wachs">Fertig</button></div>`, () => {});
+  $("#url").onfocus = e => e.target.select();
+  $("#kopie").onclick = async () => { try { await navigator.clipboard.writeText(r.url); } catch { $("#url").select(); document.execCommand("copy"); } toast("Kopiert"); };
+}
+function personDialog(p, nutzer) {
+  const l = [["", "Keiner"], ...nutzer.map(n => [n.id, n.name])]; if (p?.ha_user && !nutzer.some(n => n.id === p.ha_user)) l.push([p.ha_user, "Bisheriger Benutzer"]);
+  dialog(`<h2>${p ? "Person bearbeiten" : "Person anlegen"}</h2><label class="feld">Name<input name="name" required maxlength="80" value="${E(p?.name)}"></label>
+    <div class="reihe"><label class="feld wachs">Dabei seit<input type="date" name="eintritt" required value="${p?.eintritt || S.heute.slice(0, 8) + "01"}"></label><label class="feld wachs">Austritt<input type="date" name="austritt" value="${p?.austritt || ""}"></label></div>
+    <label class="feld">Home-Assistant-Benutzer (optional)<select name="ha_user">${opt(l, p?.ha_user)}</select></label>
+    ${p ? `<label class="haken"><input type="checkbox" name="aktiv" ${p.aktiv ? "checked" : ""}> Aktiv</label>` : ""}${knoepfe("Speichern")}`,
+    async d => { const r = await api("leitung/person", {...d, id: p?.id, aktiv: p ? !!d.aktiv : true}); P = r.id; if (!p) setTimeout(async () => { const x = (await api("leitung/personen")).personen.find(y => y.id === r.id); vertragDialog(x); }, 300); });
+}
+function vertragDialog(p, v) {
+  const t = v?.tage || [0, 0, 0, 0, 0, 0, 0];
+  const f = dialog(`<h2>Regelung für ${E(p.name)}</h2><label class="feld">Gilt ab<input type="date" name="ab" required ${v ? "readonly" : ""} value="${v?.ab || (p.vertraege.length ? S.heute.slice(0, 8) + "01" : p.eintritt)}"></label>
+    <label class="feld">Art<select name="art">${opt(Object.entries(S.arten), v?.art || "minijob")}</select></label>
+    <label class="feld">Stundensatz in € (0 = ohne Vergütung)<input name="satz" inputmode="decimal" value="${de(((v?.satz || 0) / 100).toFixed(2))}"></label>
+    <label class="feld">Soll-Stunden<select name="soll_art">${opt([["keine", "Kein Soll"], ["monat", "Stunden im Monat"], ["woche", "Stunden je Wochentag"]], v?.soll_art || "keine")}</select></label>
+    <label class="feld" data-wenn="monat">Stunden im Monat<input name="monat_min" value="${kommt(v?.monat_min || 0)}"></label>
+    <div data-wenn="monat woche"><div class="leise" id="ttext"></div><div class="tagraster" style="margin:4px 0 10px">${WT.map((n, i) => `<label>${n}<input name="t${i}" value="${kommt(t[i])}"></label>`).join("")}</div>
+    <label class="feld">Urlaubstage im Jahr<input name="urlaub" inputmode="decimal" value="${de(v?.urlaub || 0)}"></label></div>${knoepfe("Speichern")}
+    ${v ? '<button type="button" class="fehler" id="vweg" style="margin-top:10px;width:100%">Regelung löschen</button>' : ""}`,
+    d => api("leitung/vertrag", {...d, person: p.id, satz: Math.round(zahl(d.satz) * 100), monat_min: d.soll_art === "monat" ? std(d.monat_min) : 0, tage: WT.map((_, i) => d.soll_art === "keine" ? 0 : std(d["t" + i])), urlaub: d.soll_art === "keine" ? 0 : zahl(d.urlaub)}));
+  const um = () => { const s = f.soll_art.value; $$("[data-wenn]", f).forEach(x => x.hidden = !x.dataset.wenn.split(" ").includes(s));
+    $("#ttext").textContent = s === "monat" ? "Übliche Stunden je Wochentag – nur für Urlaub, Krankheit und Feiertage" : "Stunden je Wochentag"; };
+  f.soll_art.onchange = um; um();
+  if (v) $("#vweg").onclick = e => versuch(async () => { await api("leitung/vertrag", {person: p.id, loeschen: v.id}); $("#dlg").close(); await zeigen(); }, e.target);
+}
+
+/* ---------- Verwaltung ---------- */
+async function mehrSeite(w) {
+  const [e, pn] = await Promise.all([api("leitung/einstellungen"), api("leitung/personen")]);
+  const setze = (was, d) => api("leitung/einstellung", {was, ...d});
+  w.innerHTML = `<h1>Verwaltung</h1>
+    <div class="karte"><h2>Tätigkeiten</h2>${S.taetigkeiten.map(t => `<div class="zeile"><div>${E(t.name)} ${t.aktiv ? "" : '<span class="leise">ausgeblendet</span>'}</div><button class="klein" data-t="${t.id}">Bearbeiten</button></div>`).join("")}<button id="tneu" style="margin-top:10px">Tätigkeit hinzufügen</button></div>
+    <div class="karte"><h2>Terminals</h2><p class="leise">Tablet am Eingang. Der Link darauf erlaubt nur das Stempeln mit PIN oder Chip.</p>${e.terminals.map(t => `<div class="zeile"><div>${E(t.name)}</div><button class="klein" data-term="${t.id}">Entkoppeln</button></div>`).join("")}<button id="term" style="margin-top:10px">Terminal koppeln</button></div>
+    <div class="karte"><h2>Leitung</h2><p class="leise">Sieht alle Zeiten, genehmigt Anträge und erstellt Berichte.</p>${e.leitung.map(l => `<div class="zeile"><div>${E(l.name)}</div><button class="klein" data-l="${E(l.ha_user)}">Entfernen</button></div>`).join("")}<button id="lneu" style="margin-top:10px">Leitung hinzufügen</button></div>
+    <div class="karte"><h2>Grenzwerte</h2><p class="leise">Bitte jedes Jahr prüfen. Fehlt ein Jahr, gilt das vorherige.</p>${e.grenzen.map(g => `<div class="zeile"><div><b>${g.jahr}</b><div class="leise">Minijob ${euro(g.minijob)}/Monat · Mindestlohn ${euro(g.mindestlohn)} · Übungsleiter ${euro(g.uebungsleiter)}/Jahr · Ehrenamt ${euro(g.ehrenamt)}/Jahr</div></div><button class="klein" data-g="${g.jahr}">Bearbeiten</button></div>`).join("")}<button id="gneu" style="margin-top:10px">Jahr hinzufügen</button></div>
+    <div class="karte"><h2>Änderungsprotokoll</h2><details><summary>Letzte ${e.protokoll.length} Einträge</summary>${e.protokoll.map(x => { const j = t => t ? Object.entries(JSON.parse(t)).map(([k, v]) => `${k}: ${v}`).join(", ") : ""; return `<div class="zeile"><div><b>${E(x.aktion)}</b>${x.name ? " · " + E(x.name) : ""}<div class="leise">${x.zeit} · ${E(x.wer)}${x.grund ? ` · „${E(x.grund)}“` : ""}</div>${x.vorher ? `<div class="leise">vorher: ${E(j(x.vorher))}</div>` : ""}${x.nachher ? `<div class="leise">nachher: ${E(j(x.nachher))}</div>` : ""}</div></div>`; }).join("")}</details></div>`;
+  const taet = t => dialog(`<h2>Tätigkeit</h2><label class="feld">Name<input name="name" required maxlength="80" value="${E(t?.name)}"></label>${t ? `<label class="haken"><input type="checkbox" name="aktiv" ${t.aktiv ? "checked" : ""}> Zur Auswahl anbieten</label>` : ""}${knoepfe("Speichern")}`, d => setze("taetigkeit", {name: d.name, id: t?.id, aktiv: !!d.aktiv}));
+  $("#tneu").onclick = () => taet(); $$("[data-t]", w).forEach(b => b.onclick = () => taet(S.taetigkeiten.find(t => t.id === +b.dataset.t)));
+  $("#term").onclick = () => dialog(`<h2>Terminal koppeln</h2><label class="feld">Name<input name="name" required maxlength="80" value="Eingang"></label>${knoepfe("Koppeln")}`, async d => { const r = await setze("terminal", d); await zeigen(); qrZeigen("Terminal koppeln", r, "Diesen Link auf dem Tablet öffnen. Er wird nur jetzt angezeigt."); return false; });
+  $$("[data-term]", w).forEach(b => b.onclick = () => frage("Terminal entkoppeln? Das Tablet kann danach nicht mehr stempeln.", "Entkoppeln", () => setze("terminal", {loeschen: +b.dataset.term})));
+  $("#lneu").onclick = () => dialog(`<h2>Leitung hinzufügen</h2><label class="feld">Home-Assistant-Benutzer<select name="ha_user" required>${opt(pn.nutzer.map(n => [n.id, n.name]))}</select></label>${knoepfe("Hinzufügen")}`, (d, f) => setze("leitung", {...d, name: f.ha_user.selectedOptions[0]?.text}));
+  $$("[data-l]", w).forEach(b => b.onclick = () => frage("Leitungsrechte entziehen?", "Entziehen", () => setze("leitung", {loeschen: b.dataset.l})));
+  const gr = g => dialog(`<h2>Grenzwerte</h2><label class="feld">Jahr<input name="jahr" inputmode="numeric" required value="${g?.jahr || e.grenzen[0].jahr + 1}" ${g ? "readonly" : ""}></label>${[["minijob", "Minijob-Grenze je Monat (€)"], ["mindestlohn", "Mindestlohn je Stunde (€)"], ["uebungsleiter", "Übungsleiterfreibetrag je Jahr (€)"], ["ehrenamt", "Ehrenamtspauschale je Jahr (€)"]].map(([k, t]) => `<label class="feld">${t}<input name="${k}" inputmode="decimal" required value="${de(((g || e.grenzen[0])[k] / 100).toFixed(2))}"></label>`).join("")}${knoepfe("Speichern")}`,
+    d => setze("grenze", {jahr: +d.jahr, ...Object.fromEntries(["minijob", "mindestlohn", "uebungsleiter", "ehrenamt"].map(k => [k, Math.round(zahl(d[k]) * 100)]))}));
+  $("#gneu").onclick = () => gr(); $$("[data-g]", w).forEach(b => b.onclick = () => gr(e.grenzen.find(g => g.jahr === +b.dataset.g)));
+}
+
+const los = () => zeigen().catch(e => { $("#nav").hidden = true; $("#inhalt").innerHTML = `<div class="karte"><h2>Zeiterfassung</h2><p>${E(e.message)}</p><button onclick="location.reload()">Neu laden</button></div>`; });
+los();
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("#dlg").open && S.heute) versuch(zeigen); });
+setInterval(() => { if (!document.hidden && !$("#dlg").open && ["ich", "heute"].includes(seite) && document.activeElement?.tagName !== "SELECT") zeigen().catch(() => {}); }, 60000);
+</script>
+</body>
+</html>

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Stempeluhr</title>
+<style>
+  :root { --bg:#10212b; --fl:#1c3340; --rand:#35505f; --text:#fff; --leise:#a9c0cc; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none; }
+  [hidden] { display:none !important; }
+  html, body { height:100%; }
+  body { margin:0; background:var(--bg); color:var(--text); font:20px/1.35 -apple-system,"Segoe UI",Roboto,sans-serif;
+         display:flex; flex-direction:column; touch-action:manipulation; }
+  header { display:flex; justify-content:space-between; align-items:baseline; gap:16px; padding:20px 28px 8px; }
+  header b { font-size:24px; } #uhr { font-size:44px; font-weight:600; font-variant-numeric:tabular-nums; }
+  main { flex:1; padding:12px 28px 24px; overflow:auto; display:flex; flex-direction:column; }
+  .leise { color:var(--leise); }
+  button { font:inherit; color:var(--text); background:var(--fl); border:1px solid var(--rand); border-radius:14px; min-height:68px; padding:10px 16px; }
+  button:active { filter:brightness(1.3); } button:focus-visible { outline:3px solid #4fc3f7; } button:disabled { opacity:.5; }
+  .namen { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:14px; }
+  .namen button { min-height:84px; font-weight:600; overflow-wrap:anywhere; }
+  .mitte { margin:auto; width:min(560px,100%); text-align:center; }
+  .tasten { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:14px auto; max-width:360px; }
+  .tasten button { font-size:28px; }
+  .punkte { font-size:40px; letter-spacing:12px; height:52px; }
+  .stempel { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin:18px 0; }
+  .stempel button { min-height:110px; font-size:28px; font-weight:600; }
+  .gruen { background:#2e7d32; border-color:#2e7d32; } .rot { background:#c62828; border-color:#c62828; } .gelb { background:#f9a825; border-color:#f9a825; color:#231a00; }
+  .taet { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px; }
+  .taet button[aria-pressed=true] { background:#0277bd; border-color:#4fc3f7; font-weight:600; }
+  .gross { font-size:38px; font-weight:600; margin:0 0 8px; } .f { color:#ffab91; min-height:28px; }
+</style>
+</head>
+<body>
+<header><b id="org"></b><span id="uhr"></span></header>
+<main id="m"></main>
+<script>
+"use strict";
+const T = location.hash.slice(1), $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const E = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const hm = m => Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
+let D = {}, ansicht = "start", ruhe, nfcAn = false;
+async function api(p, d) {
+  let r; try { r = await fetch("api/terminal/" + p, {method: d ? "POST" : "GET", body: d && JSON.stringify(d), headers: {"Content-Type": "application/json", "X-Schluessel": T}}); }
+  catch { throw new Error("Keine Verbindung – nichts gestempelt"); }
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.meldung || "Fehler"); return j;
+}
+function zurueck(s) { clearTimeout(ruhe); if (s) ruhe = setTimeout(start, s * 1000); }
+const uhr = () => $("#uhr").textContent = new Date().toLocaleTimeString("de-DE", {hour: "2-digit", minute: "2-digit"});
+setInterval(uhr, 1000); uhr();
+
+async function start() {
+  ansicht = "start"; zurueck(0);
+  try { D = await api("start"); } catch (e) { $("#m").innerHTML = `<div class="mitte"><p class="gross">Stempeluhr nicht bereit</p><p>${E(e.message)}</p></div>`; ruhe = setTimeout(start, 15000); return; }
+  $("#org").textContent = D.organisation;
+  $("#m").innerHTML = `<p class="leise">Namen antippen oder Chip vorhalten</p><div class="namen">${D.personen.map(p => `<button data-p="${p.id}">${E(p.name)}</button>`).join("")}</div>${D.personen.length ? "" : "<p>Noch keine Person mit PIN angelegt.</p>"}
+    ${"NDEFReader" in window && !nfcAn ? '<p style="margin-top:auto"><button id="nfc">NFC dieses Tablets einschalten</button></p>' : ""}`;
+  $$("[data-p]").forEach(b => b.onclick = () => pin(D.personen.find(p => p.id === +b.dataset.p)));
+  if ($("#nfc")) $("#nfc").onclick = nfc;
+}
+function pin(p, fehler) {
+  ansicht = "pin"; zurueck(30); let w = "", laeuft = false;
+  $("#m").innerHTML = `<div class="mitte"><p class="gross">${E(p.name)}</p><div class="punkte" id="pk"></div><div class="f" id="f" role="alert">${E(fehler)}</div><div class="tasten">${[1,2,3,4,5,6,7,8,9].map(n => `<button data-n="${n}">${n}</button>`).join("")}<button data-n="x" aria-label="Letzte Ziffer löschen">⌫</button><button data-n="0">0</button><button class="gruen" data-n="ok">OK</button></div><button id="ab">Abbrechen</button></div>`;
+  $("#ab").onclick = start;
+  $$("[data-n]").forEach(b => b.onclick = async () => { const n = b.dataset.n; zurueck(30); $("#f").textContent = "";
+    if (n === "x") w = w.slice(0, -1); else if (n !== "ok") { if (w.length < 8) w += n; }
+    else { if (w.length < 4 || laeuft) return; laeuft = true; try { menue(await api("anmelden", {person: p.id, pin: w})); } catch (e) { pin(p, e.message); } return; }
+    $("#pk").textContent = "•".repeat(w.length); });
+}
+function menue(r) {
+  ansicht = "menue"; zurueck(45); const s = r.status; let t = s.taetigkeit;
+  $("#m").innerHTML = `<div class="mitte" style="width:min(820px,100%)"><p class="gross">Hallo ${E(r.name)}</p><p class="leise">${{aus: "Du bist nicht eingestempelt", arbeit: "Du arbeitest seit " + s.seit, pause: "Du machst Pause seit " + s.seit}[s.zustand]} · heute ${hm(s.heute_min)} Std.</p>
+    ${s.zustand !== "pause" && D.taetigkeiten?.length ? `<div class="taet">${D.taetigkeiten.map(x => `<button data-t="${x.id}" aria-pressed="${x.id === t}">${E(x.name)}</button>`).join("")}</div>` : ""}
+    <div class="stempel">${{aus: '<button class="gruen" data-a="kommen">Kommen</button>', arbeit: '<button class="gelb" data-a="pause">Pause</button><button class="rot" data-a="gehen">Gehen</button>', pause: '<button class="gruen" data-a="weiter">Weiter</button><button class="rot" data-a="gehen">Gehen</button>'}[s.zustand]}</div><div class="f" id="f" role="alert"></div><button id="ab">Abbrechen</button></div>`;
+  $("#ab").onclick = start;
+  const tu = async (aktion, taetigkeit) => { $$("button").forEach(b => b.disabled = true);
+    try { fertig(aktion, await api("stempeln", {sitzung: r.sitzung, aktion, taetigkeit})); } catch (e) { $$("button").forEach(b => b.disabled = false); $("#f").textContent = e.message; } };
+  $$("[data-t]").forEach(b => b.onclick = () => { zurueck(45); const n = +b.dataset.t; if (s.zustand === "arbeit") { if (n !== t) tu("taetigkeit", n); return; }
+    t = t === n ? null : n; $$("[data-t]").forEach(x => x.setAttribute("aria-pressed", +x.dataset.t === t)); });
+  $$("[data-a]").forEach(b => b.onclick = () => tu(b.dataset.a, t));
+}
+function meldung(gross, klein, s) { ansicht = "meldung"; $("#m").innerHTML = `<div class="mitte" role="status"><p class="gross">${E(gross)}</p><p>${E(klein)}</p></div>`; zurueck(s); }
+function fertig(a, r) { meldung({kommen: "Eingestempelt", pause: "Pause", weiter: "Weiter geht’s", gehen: "Ausgestempelt", taetigkeit: "Tätigkeit gewechselt"}[a], `${r.name} · heute ${hm(r.status.heute_min)} Std.`, 4); }
+async function karte(nr) {
+  if (ansicht === "menue") return;
+  try { const r = await api("anmelden", {karte: nr}); r.angelernt ? meldung("Chip zugeordnet", r.angelernt, 4) : menue(r); } catch (e) { meldung("Das hat nicht geklappt", e.message, 5); }
+}
+/* USB-Leser verhalten sich wie eine Tastatur: Ziffern sehr schnell, dann Enter */
+let puffer = "", letzte = 0;
+addEventListener("keydown", e => { const j = performance.now(); if (j - letzte > 120) puffer = ""; letzte = j;
+  if (e.key === "Enter") { if (puffer.length >= 6) { e.preventDefault(); karte(puffer); } puffer = ""; } else if (/^[0-9a-zA-Z:-]$/.test(e.key)) puffer += e.key; });
+/* Android-Tablets mit eingebautem NFC (Chrome, nur über https) */
+async function nfc() { try { const n = new NDEFReader(); await n.scan(); nfcAn = true; n.onreading = n.onreadingerror = e => { if (e.serialNumber) karte(e.serialNumber); }; start(); } catch (e) { meldung("NFC nicht verfügbar", e.message, 5); } }
+/* Bildschirm wach halten */
+async function wach() { try { await navigator.wakeLock?.request("screen"); } catch {} }
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { wach(); if (ansicht === "start") start(); } });
+document.addEventListener("click", wach, {once: true}); wach(); start();
+setInterval(() => { if (ansicht === "start" && !document.hidden) start(); }, 300000);
+</script>
+</body>
+</html>

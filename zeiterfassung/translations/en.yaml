@@ -1,0 +1,20 @@
+configuration:
+  organisation:
+    name: Name of the club / company
+    description: Shown on the terminal and in reports.
+  portal_url:
+    name: Portal address
+    description: Address under which phones and the tablet reach port 8098, e.g. https://time.example.com. Empty = local IP of Home Assistant.
+  bundesland:
+    name: German federal state
+    description: Used for public holidays.
+  max_schicht_stunden:
+    name: Longest shift (hours)
+    description: After that an open entry is treated as a forgotten clock-out and does not count until corrected.
+  leitung_benutzer:
+    name: Managers (HA users)
+    description: Display names of Home Assistant users who always have manager rights. Only needed if the first setup does not recognise the administrator.
+  log_level:
+    name: Log level
+network:
+  8098/tcp: Portal for tablet and phone

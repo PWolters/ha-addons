@@ -1,0 +1,20 @@
+configuration:
+  organisation:
+    name: Name des Vereins / Betriebs
+    description: Steht auf dem Terminal und in den Berichten.
+  portal_url:
+    name: Adresse des Portals
+    description: Adresse, unter der Handys und Tablet den Port 8098 erreichen, z. B. https://zeit.example.de. Leer = IP von Home Assistant im lokalen Netz.
+  bundesland:
+    name: Bundesland
+    description: Für die gesetzlichen Feiertage.
+  max_schicht_stunden:
+    name: Längste Schicht (Std.)
+    description: Danach gilt eine offene Buchung als „Gehen vergessen“ und zählt bis zur Korrektur nicht.
+  leitung_benutzer:
+    name: Leitung (HA-Benutzer)
+    description: Anzeigenamen von Home-Assistant-Benutzern, die immer Leitungsrechte haben. Nur nötig, wenn die Ersteinrichtung den Administrator nicht erkennt.
+  log_level:
+    name: Log-Level
+network:
+  8098/tcp: Portal für Tablet und Handy
