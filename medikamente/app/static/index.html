@@ -181,6 +181,7 @@
 
   <!-- ================= HEUTE ================= -->
   <section data-seite="heute">
+    <div id="ausschlafHinweis" class="info" hidden style="margin:0 0 12px;padding:8px 12px;border-radius:10px;background:var(--karte)"></div>
     <div id="faelligKarte"></div>
     <div id="terminKarte"></div>
 
@@ -501,6 +502,19 @@
       <div class="info">Für Medikationsplan und Bericht, z. B. die Praxis oder du selbst. Der Versand läuft über den SMTP-Server aus der Add-on-Konfiguration.</div>
       <div id="meListe"></div>
       <button class="klein" id="mePlus" style="margin-top:6px">+ Empfänger</button>
+    </div>
+    <div class="karte">
+      <h2>😴 Ausschlafen</h2>
+      <div class="info">An Sonn- und Feiertagen rücken alle Einnahmen um dieselbe Zeit nach hinten – die Abstände zwischen den Dosen bleiben gleich. Erinnerungen, Essensfenster und Medikationsplan richten sich danach. Am besten vorher mit der Ärztin absprechen.</div>
+      <label class="schalter" style="margin-top:8px"><input type="checkbox" id="asAktiv"> Ausschlafen einschalten</label>
+      <div class="reihe">
+        <label class="feld">Alles später um (Min.) <input type="number" id="asMinuten" min="15" max="180" step="15"></label>
+        <label class="feld">Bundesland (Feiertage) <select id="asLand"></select></label>
+      </div>
+      <label class="schalter"><input type="checkbox" id="asSonntag"> an Sonntagen</label>
+      <label class="schalter"><input type="checkbox" id="asFeiertag"> an Feiertagen</label>
+      <label class="schalter"><input type="checkbox" id="asSamstag"> auch an Samstagen</label>
+      <div class="info" id="asNaechste"></div>
     </div>
     <div class="karte">
       <h2>Eskalation</h2>
@@ -884,6 +898,11 @@ async function ladeHeute() {
   const j = new Date(daten.jetzt);
   $("datum").textContent = `${WT_LANG[(j.getDay() + 6) % 7]}, ${j.toLocaleDateString("de-DE")}`;
   $("titel").textContent = daten.name ? `Medikamente – ${daten.name}` : "Medikamente";
+
+  // Ausschlaftag: alles später
+  $("ausschlafHinweis").hidden = !daten.ausschlafen;
+  if (daten.ausschlafen) $("ausschlafHinweis").textContent =
+    `😴 ${daten.ausschlafen.grund} – heute alle Einnahmen ${daten.ausschlafen.minuten} Min. später.`;
 
   // Arzttermine der nächsten 7 Tage
   $("terminKarte").innerHTML = (daten.arzttermine || []).length ? `<div class="karte"><h2>🩺 Arzttermin</h2>` +
@@ -2120,6 +2139,16 @@ async function ladeEinstellungen() {
   $("rAktiv").checked = !!w.rezept_aktiv; $("rAb").value = w.rezept_ab_tage; $("rVorlauf").value = w.rezept_vorlauf_tage;
   $("atVorabendAktiv").checked = w.termin_vorabend_aktiv !== false; $("atVorabend").value = w.termin_vorabend || "19:00";
   $("atVorher").value = w.termin_vorher_minuten ?? 90;
+  if (!$("asLand").options.length)
+    $("asLand").innerHTML = Object.entries(j.bundeslaender || {}).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join("");
+  $("asAktiv").checked = !!w.ausschlafen_aktiv; $("asMinuten").value = w.ausschlafen_minuten || 60;
+  $("asLand").value = w.bundesland || "NW";
+  $("asSonntag").checked = w.ausschlafen_sonntag !== false; $("asFeiertag").checked = w.ausschlafen_feiertag !== false;
+  $("asSamstag").checked = !!w.ausschlafen_samstag;
+  $("asNaechste").innerHTML = (j.ausschlaftage || []).length ? "Nächste Ausschlaftage: " + j.ausschlaftage.map(t => {
+    const d = new Date(t.datum + "T12:00");
+    return `${WT[(d.getDay() + 6) % 7]} ${d.toLocaleDateString("de-DE", {day: "2-digit", month: "2-digit"})}${["Sonntag", "Samstag"].includes(t.grund) ? "" : ` (${esc(t.grund)})`}`;
+  }).join(", ") : "";
   $("sKritisch").value = w.stufe_kritisch_minuten; $("sWiederholen").value = w.wiederholen_minuten;
   $("sTon1").value = w.erinnerung_ton || "default";
   $("sTon").value = w.kritisch_ton || "default"; $("sLaut").value = w.kritisch_lautstaerke || 100; lautText();
@@ -2278,6 +2307,9 @@ $("eSpeichern").onclick = async () => {
       rezept_ab_tage: $("rAb").value, rezept_vorlauf_tage: $("rVorlauf").value,
       termin_vorabend_aktiv: $("atVorabendAktiv").checked, termin_vorabend: $("atVorabend").value || "19:00",
       termin_vorher_minuten: $("atVorher").value,
+      ausschlafen_aktiv: $("asAktiv").checked, ausschlafen_minuten: $("asMinuten").value,
+      ausschlafen_sonntag: $("asSonntag").checked, ausschlafen_feiertag: $("asFeiertag").checked,
+      ausschlafen_samstag: $("asSamstag").checked, bundesland: $("asLand").value,
       stufe_kritisch_minuten: $("sKritisch").value, wiederholen_minuten: $("sWiederholen").value,
       erinnerung_ton: $("sTon1").value.trim() || "default",
       kritisch_ton: $("sTon").value.trim() || "default", kritisch_lautstaerke: $("sLaut").value,

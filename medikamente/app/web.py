@@ -29,6 +29,7 @@ import bericht
 import drucken
 import mail
 import medikationsplan
+import feiertage
 import packungstext
 import unterlagen
 from db import DB_DATEI, ZUSTAENDE
@@ -471,6 +472,8 @@ def app_erstellen(d):
             "jetzt": d.text(jetzt),
             "gruppen": gruppen,
             "essen": d.essen_heute(pers, jetzt),
+            "ausschlafen": dict(zip(("minuten", "grund"), d.ausschlaftag(p, jetzt.date())))
+            if d.ausschlaftag(p, jetzt.date())[0] else None,
             "naechste": {"geplant": geplant,
                          "soll": max((z.get("soll") or geplant for z in zeilen), default=geplant),
                          "medikamente": d._medikamentliste(zeilen) if zeilen else []},
@@ -919,8 +922,19 @@ def app_erstellen(d):
             _LOGGER.warning("Auswahllisten nicht ladbar: %s", e)
             listen, fehler = {"notify": [], "lautsprecher": [], "personen": [], "tts": [],
                               "skripte": [], "whatsapp": False, "whatsapp_konten": []}, str(e)
+        p = d.konfig(pers)
+        heute = d.jetzt().date()
+        ausschlaftage = []
+        for i in range(0, 120):
+            tag = heute + timedelta(days=i)
+            minuten, grund = d.ausschlaftag({**p, "ausschlafen_aktiv": True}, tag)
+            if minuten:
+                ausschlaftage.append({"datum": tag.isoformat(), "grund": grund})
+            if len(ausschlaftage) >= 6:
+                break
         return web.json_response({"ok": True, "werte": d.einstellungen(pers), "listen": listen,
-                                  "fehler": fehler})
+                                  "fehler": fehler, "ausschlaftage": ausschlaftage,
+                                  "bundeslaender": feiertage.BUNDESLAENDER})
 
     @routes.post("/api/einstellungen")
     async def einstellungen_speichern(request):

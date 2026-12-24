@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.37.0
+- **😴 Ausschlafen:** An Sonn- und Feiertagen (gesetzliche Feiertage je Bundesland, selbst berechnet) und auf Wunsch samstags rücken alle Einnahmen um dieselbe Zeit nach hinten (Standard 60 Min.) – die Abstände bleiben gleich. Erinnerungen, Ankündigung, Essensfenster und Sensoren folgen; Hinweis in „Heute“, Satz im Medikationsplan, Vorschau der nächsten Ausschlaftage
+- Einnahmen eines Plan-Eintrags werden pro Tag nur noch einmal angelegt – auch wenn sich die Uhrzeit zwischendurch ändert
+
 ## 1.36.3
 - Apple Health: Schlüssel kann jetzt **direkt in der URL** stehen (`…/api/health/<Schlüssel>`) – kein Header mehr nötig; die App zeigt diese URL zum Kopieren
 - Header-Schlüssel wird in jedem Header gesucht, egal wie er heißt; die Fehlermeldung nennt die tatsächlich empfangenen Header

@@ -607,6 +607,8 @@ def erstellen(db, pers, name="", jetzt=None, extra=None):
                                   + (f" (rot: höchstens {grenze} Tage)" if grenze else "") if mit_vorrat else "")
                                + (" · <b>aut idem</b> = nicht gegen ein anderes Präparat austauschen"
                                   if any(z["medikament"].get("aut_idem") for z in zeilen) else ""), KLEIN))
+        if extra.get("ausschlafen"):
+            teile.append(Paragraph(f"<b>{extra['ausschlafen']}.</b>", KLEIN))
         teile.extend(zeitachse(db, pers, breite, nummern))
     else:
         teile.append(Paragraph("Es sind keine Einnahmezeiten hinterlegt.", TEXT))

@@ -269,6 +269,17 @@ der Einnahme tippen (z. B. „· 09:40 ✏️“), die richtige Zeit eintragen u
 „für alle … Medikamente“ alle auf einmal. Die Essenszeiten rechnen mit der
 neuen Uhrzeit.
 
+### 😴 Ausschlafen an Sonn- und Feiertagen
+
+Unter **Einstellen → 😴 Ausschlafen**: An Sonntagen, Feiertagen (des gewählten
+Bundeslands, z. B. Nordrhein-Westfalen) und auf Wunsch Samstagen rücken **alle**
+Einnahmen um dieselbe Zeit nach hinten (Standard 60 Minuten). Die Abstände
+zwischen den Dosen bleiben gleich – wichtig etwa bei Levodopa. Erinnerungen,
+Ankündigung, Essensfenster und Sensoren richten sich danach; „Heute“ zeigt
+„😴 1. Weihnachtstag – heute alle Einnahmen 60 Min. später“, der
+Medikationsplan einen Satz dazu. Die Karte nennt die nächsten Ausschlaftage.
+Bitte vorher mit der Ärztin oder dem Arzt absprechen.
+
 ### 5.3 Doch gegessen? „Ich habe gegessen“
 
 Wer in der Pause vor einer Einnahme trotzdem etwas gegessen hat, tippt in der

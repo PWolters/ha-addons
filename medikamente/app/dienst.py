@@ -11,6 +11,7 @@ import os
 import re
 
 import bmp
+import feiertage
 import gesundheit
 import mail
 from datetime import datetime, timedelta
@@ -93,6 +94,12 @@ PERSON_STANDARD = {
     "termin_vorabend_aktiv": True,   # Arzttermin: am Vorabend erinnern …
     "termin_vorabend": "19:00",
     "termin_vorher_minuten": 90,     # … und so lange vorher (0 = aus)
+    "ausschlafen_aktiv": False,      # an Sonn-/Feiertagen alle Einnahmen später
+    "ausschlafen_minuten": 60,
+    "ausschlafen_sonntag": True,
+    "ausschlafen_feiertag": True,
+    "ausschlafen_samstag": False,
+    "bundesland": "NW",
 }
 
 # Zahlenbereiche der Einstellungen
@@ -103,8 +110,10 @@ BEREICHE = {
     "stufe_anruf_minuten": (0, 240), "stufe_kontakte_minuten": (0, 240),
     "verpasst_nach_minuten": (15, 720), "schlummern_minuten": (1, 120), "ankuendigung_minuten": (0, 60),
     "vorrat_warnung_tage": (0, 60), "tagebuch_abfrage_stunden": (0, 12),
-    "termin_vorher_minuten": (0, 1440),
+    "termin_vorher_minuten": (0, 1440), "ausschlafen_minuten": (15, 180),
 }
+AUSSCHLAF_FELDER = ("ausschlafen_aktiv", "ausschlafen_minuten", "ausschlafen_sonntag",
+                    "ausschlafen_feiertag", "ausschlafen_samstag", "bundesland")
 UHRZEIT_FELDER = ("vorrat_uhrzeit", "tagebuch_von", "tagebuch_bis", "termin_vorabend")
 UHRZEIT = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
@@ -342,6 +351,10 @@ class Dienst:
             raise ValueError("Eigene E-Mail-Adresse ist ungültig")
         neu["rezept_aktiv"] = bool(neu.get("rezept_aktiv"))
         neu["termin_vorabend_aktiv"] = bool(neu.get("termin_vorabend_aktiv"))
+        for f in ("ausschlafen_aktiv", "ausschlafen_sonntag", "ausschlafen_feiertag", "ausschlafen_samstag"):
+            neu[f] = bool(neu.get(f))
+        if neu.get("bundesland") not in feiertage.BUNDESLAENDER:
+            raise ValueError("Ungültiges Bundesland")
         if int(neu.get("rezept_vorlauf_tage") or 10) < int(neu.get("rezept_ab_tage") or 7):
             raise ValueError("„Mit anfordern, was ausläuft in“ muss mindestens so lang sein wie „Anfordern ab“")
         neu["geburtsdatum"] = bmp.geburtsdatum_pruefen(neu.get("geburtsdatum"))
@@ -365,7 +378,15 @@ class Dienst:
             if not UHRZEIT.match(neu[f]):
                 raise ValueError(f"{f}: Uhrzeit bitte als HH:MM")
         del neu["name"]
+        alt = self.konfig(pers)
         self.db.person_speichern(pers, name=name, einstellungen=neu)
+        if any(alt.get(k) != neu.get(k) for k in AUSSCHLAF_FELDER):
+            # Ausschlafen geändert: noch nicht fällige Einnahmen heute neu anlegen
+            jetzt = self.jetzt()
+            self.db.ausfuehren("DELETE FROM einnahmen WHERE person_id = ? AND status = 'offen' AND stufe = 0 "
+                               "AND plan_id IS NOT NULL AND geplant > ? AND geplant < ?",
+                               pers, self.text(jetzt)[:16], (jetzt.date() + timedelta(days=1)).isoformat())
+            self.einnahmen_erzeugen(jetzt)
         self.ha._zustaende_cache.clear()
         _LOGGER.info("Einstellungen von %s gespeichert", name)
         return {"name": name, **neu}
@@ -452,15 +473,45 @@ class Dienst:
 
     # --- Einnahmen anlegen ------------------------------------------------
 
+    def ausschlaftag(self, p, tag):
+        """(Minuten, Grund), wenn an diesem Tag alles später genommen wird – sonst (0, None)."""
+        if not p.get("ausschlafen_aktiv"):
+            return 0, None
+        name = feiertage.feiertag(tag, p.get("bundesland") or "NW") if p.get("ausschlafen_feiertag", True) else None
+        if name:
+            grund = name
+        elif tag.weekday() == 6 and p.get("ausschlafen_sonntag", True):
+            grund = "Sonntag"
+        elif tag.weekday() == 5 and p.get("ausschlafen_samstag"):
+            grund = "Samstag"
+        else:
+            return 0, None
+        return int(p.get("ausschlafen_minuten") or 60), grund
+
     def einnahmen_erzeugen(self, jetzt):
         heute = jetzt.date()
         tag = str(heute.weekday())
+        versatz = {}
         for eintrag in self.db.plan():
             if tag not in eintrag["wochentage"] or eintrag["person_id"] is None:
                 continue
-            geplant = f"{heute.isoformat()}T{eintrag['uhrzeit']}"
+            pers = eintrag["person_id"]
+            if pers not in versatz:
+                try:
+                    versatz[pers] = self.ausschlaftag(self.konfig(pers), heute)[0]
+                except ValueError:
+                    versatz[pers] = 0
+            zeit = datetime.combine(heute, datetime.strptime(eintrag["uhrzeit"], "%H:%M").time())
+            if versatz[pers]:
+                # Ausschlafen: alles gleich weit nach hinten – höchstens bis 23:59, am selben Tag
+                zeit = min(zeit + timedelta(minutes=versatz[pers]), datetime.combine(heute, datetime.max.time()))
+            geplant = zeit.strftime("%Y-%m-%dT%H:%M")
             # Nur Einnahmen nach dem Anlegen/Ändern des Planeintrags erinnern
             if geplant + ":00" <= eintrag["erstellt"]:
+                continue
+            # schon angelegt (auch mit anderer Uhrzeit, z. B. vor dem Umschalten aufs Ausschlafen)?
+            if self.db.eine("SELECT 1 FROM einnahmen WHERE plan_id = ? AND geplant >= ? AND geplant < ?",
+                            eintrag["id"], heute.isoformat(), (heute + timedelta(days=1)).isoformat()):
                 continue
             self.db.einnahme_anlegen(geplant, eintrag)
 
@@ -1493,8 +1544,24 @@ class Dienst:
             "vorrat": {v["id"]: v for v in self.vorrat_uebersicht(pers)},
             "pzn": self.db.pzn_je_medikament(pers), "warnung_tage": p["vorrat_warnung_tage"],
             "app_url": self.app_url(), "vorname": p["name"], "nachname": p["nachname"],
-            "geburtsdatum": p["geburtsdatum"]})
+            "geburtsdatum": p["geburtsdatum"], "ausschlafen": self.ausschlafen_text(p)})
         return pdf, medikationsplan.dateiname(p["name"], jetzt)
+
+    @staticmethod
+    def ausschlafen_text(p):
+        """„An Sonn- und Feiertagen (Nordrhein-Westfalen) alle Einnahmen 60 Min. später“ – oder ''."""
+        if not p.get("ausschlafen_aktiv"):
+            return ""
+        tage = [t for t, an in (("Samstagen", p.get("ausschlafen_samstag")), ("Sonn-", p.get("ausschlafen_sonntag")),
+                                ("Feiertagen", p.get("ausschlafen_feiertag"))) if an]
+        if not tage:
+            return ""
+        if tage[-1] == "Sonn-":
+            tage[-1] = "Sonntagen"
+        text = ", ".join(tage[:-1]) + (" und " if len(tage) > 1 else "") + tage[-1]
+        land = feiertage.BUNDESLAENDER.get(p.get("bundesland") or "NW", "")
+        return (f"An {text}{f' ({land})' if p.get('ausschlafen_feiertag') else ''} alle Einnahmen "
+                f"{int(p.get('ausschlafen_minuten') or 60)} Min. später – die Abstände bleiben gleich")
 
     def dauermedikamente(self, pers):
         geplant = {z["medikament_id"] for z in self.db.plan(pers)}
