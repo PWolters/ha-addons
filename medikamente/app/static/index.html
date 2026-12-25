@@ -400,7 +400,8 @@
   <section data-seite="plan" hidden>
     <div class="karte">
       <div class="kopf"><h2 style="margin:0">Einnahmeplan</h2>
-        <button class="klein" data-plan-pdf="1">🖨 Drucken / Senden</button></div>
+        <button class="klein" data-plan-pdf="1">🖨 Drucken / Senden</button>
+        <button class="klein" data-plan-pdf="ausnahme" hidden></button></div>
       <div class="meldung" id="mpMeldung2"></div>
       <div id="planListe"></div>
     </div>
@@ -722,6 +723,7 @@
       <h2>Medikationsplan</h2>
       <div class="info">Alle Medikamente mit Einnahmezeiten und Mengen auf einer Seite – zum Ausdrucken, Mitnehmen oder Verschicken.</div>
       <button class="primaer gross" data-plan-pdf="1">Medikationsplan anzeigen</button>
+      <button class="gross" data-plan-pdf="ausnahme" hidden style="margin-top:8px"></button>
       <div class="meldung" id="mpMeldung"></div>
     </div>
     <div class="karte">
@@ -2040,6 +2042,7 @@ $("pTage").innerHTML = WT.map((t, i) => `<label><input type="checkbox" value="${
 async function ladePlan() {
   const [p, m] = await Promise.all([api("GET", "api/plan"), api("GET", "api/medikamente")]);
   planDaten = p.plan;
+  planVariantenZeigen();
   const aktive = m.medikamente.filter(x => x.aktiv);
   const sel = $("pMed"), alt = sel.value;
   sel.innerHTML = aktive.map(x => `<option value="${x.id}">${esc(x.name)} ${esc(x.staerke)}</option>`).join("");
@@ -2355,7 +2358,7 @@ function terminWann(beginn, jetztText) {
     : `${WT[(b.getDay() + 6) % 7]} ${b.toLocaleDateString("de-DE", {day: "2-digit", month: "2-digit"})}`;
   return `${tag} ${beginn.slice(11, 16)} Uhr`;
 }
-async function ladeMehr() { await Promise.all([ladeArzttermine(), ladeUnterlagen()]); }
+async function ladeMehr() { await Promise.all([ladeArzttermine(), ladeUnterlagen(), planVariantenZeigen()]); }
 async function ladeArzttermine() {
   try { atDaten = await api("GET", "api/arzttermine"); } catch (e) { melden("atMeldung", e.message, true); return; }
   const e = atDaten.erinnerung;
@@ -2685,8 +2688,9 @@ document.querySelectorAll("[data-tage]").forEach(b => b.onclick = () => zeitraum
 let dok = null, pdfDatei = null, pdfUrl = null;
 async function dokumentOeffnen(art, meldungsfeld) {
   try {
-    melden(meldungsfeld, art === "plan" ? "Medikationsplan wird erstellt …" : "Bericht wird erstellt …");
-    const body = art === "plan" ? {art} : {art, von: $("bVon").value, bis: $("bBis").value};
+    melden(meldungsfeld, art.startsWith("plan") ? "Medikationsplan wird erstellt …" : "Bericht wird erstellt …");
+    const body = art === "plan" ? {art} : art === "plan_ausnahme" ? {art: "plan", ausnahme: true}
+      : {art, von: $("bVon").value, bis: $("bBis").value};
     dok = await api("POST", "api/dokument", body);
     const r = await fetch(`dokument/${dok.id}/dokument.pdf`);
     if (!r.ok) throw new Error(`PDF: HTTP ${r.status}`);
@@ -2712,7 +2716,18 @@ async function pdfTeilen() {
 }
 $("bOeffnen").onclick = () => dokumentOeffnen("bericht", "bMeldung");
 document.querySelectorAll("[data-plan-pdf]").forEach(b => b.onclick = () =>
-  dokumentOeffnen("plan", b.closest("section").dataset.seite === "plan" ? "mpMeldung2" : "mpMeldung"));
+  dokumentOeffnen(b.dataset.planPdf === "ausnahme" ? "plan_ausnahme" : "plan",
+                  b.closest("section").dataset.seite === "plan" ? "mpMeldung2" : "mpMeldung"));
+// Knopf „Plan für Sonn- und Feiertage“ nur, wenn Ausschlafen eingeschaltet ist
+async function planVariantenZeigen() {
+  try {
+    const a = (await api("GET", "api/plan")).ausschlafen;
+    document.querySelectorAll('[data-plan-pdf="ausnahme"]').forEach(b => {
+      b.hidden = !a;
+      if (a) b.textContent = b.classList.contains("klein") ? `😴 ${a.tage}` : `😴 Plan für ${a.tage} (+${a.minuten} Min.)`;
+    });
+  } catch (e) { /* ohne Plan-Recht kein Knopf */ }
+}
 $("pdfTeilen").onclick = () => pdfTeilen().catch(e => melden("pdfMeldung", e.message, true));
 $("pdfDrucken").onclick = async () => {
   if (!await bestaetigen("An den Drucker senden?", "Drucken")) return;

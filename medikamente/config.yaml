@@ -1,5 +1,5 @@
 name: Medikamente
-version: "1.37.0"
+version: "1.37.1"
 slug: medikamente
 description: Medikamentenpläne mit eskalierenden Erinnerungen, Vorrat, Packungs-Scan, On/Off-Tagebuch und Arztbericht · Medication plans with escalating reminders, stock, pack scanning, on/off diary and doctor's report
 url: https://github.com/PWolters/ha-addons/tree/main/medikamente

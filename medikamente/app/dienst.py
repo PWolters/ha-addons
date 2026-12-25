@@ -112,6 +112,25 @@ BEREICHE = {
     "vorrat_warnung_tage": (0, 60), "tagebuch_abfrage_stunden": (0, 12),
     "termin_vorher_minuten": (0, 1440), "ausschlafen_minuten": (15, 180),
 }
+class VersetzterPlan:
+    """Datenbank-Hülle für den Medikationsplan an Ausschlaftagen: plan() liefert alle
+    Uhrzeiten um ``minuten`` später (höchstens 23:59), alles andere wie die Datenbank."""
+
+    def __init__(self, db, minuten):
+        self._db, self._minuten = db, minuten
+
+    def __getattr__(self, name):
+        return getattr(self._db, name)
+
+    def plan(self, *args, **kwargs):
+        ergebnis = []
+        for e in self._db.plan(*args, **kwargs):
+            h, m = map(int, e["uhrzeit"].split(":"))
+            t = min(h * 60 + m + self._minuten, 23 * 60 + 59)
+            ergebnis.append({**e, "uhrzeit": f"{t // 60:02d}:{t % 60:02d}"})
+        return ergebnis
+
+
 AUSSCHLAF_FELDER = ("ausschlafen_aktiv", "ausschlafen_minuten", "ausschlafen_sonntag",
                     "ausschlafen_feiertag", "ausschlafen_samstag", "bundesland")
 UHRZEIT_FELDER = ("vorrat_uhrzeit", "tagebuch_von", "tagebuch_bis", "termin_vorabend")
@@ -1530,38 +1549,59 @@ class Dienst:
 
     # --- Stammapotheke: Wechselwirkungen und Medikationsberatung ----------
 
-    async def plan_pdf(self, pers, jetzt=None):
-        """Aktueller Medikationsplan als PDF (wie unter Bericht)."""
+    async def plan_pdf(self, pers, jetzt=None, ausnahme=False):
+        """Aktueller Medikationsplan als PDF (wie unter Bericht).
+
+        ausnahme: Fassung für Ausschlaftage – alle Uhrzeiten um die eingestellte Zeit später."""
         import medikationsplan
         p = self.konfig(pers)
+        versatz = int(p.get("ausschlafen_minuten") or 60) if ausnahme and p.get("ausschlafen_aktiv") else 0
         jetzt = jetzt or self.jetzt().replace(tzinfo=None)
         try:     # HA-Adresse kann sich ändern – beim Erstellen frisch holen
             cfg = await self.ha.konfiguration()
             self.ha_url = (cfg.get("external_url") or cfg.get("internal_url") or "").rstrip("/")
         except Exception:
             pass
-        pdf = medikationsplan.erstellen(self.db, pers, p["name"], jetzt, {
+        pdf = medikationsplan.erstellen(VersetzterPlan(self.db, versatz) if versatz else self.db,
+                                        pers, p["name"], jetzt, {
             "vorrat": {v["id"]: v for v in self.vorrat_uebersicht(pers)},
             "pzn": self.db.pzn_je_medikament(pers), "warnung_tage": p["vorrat_warnung_tage"],
             "app_url": self.app_url(), "vorname": p["name"], "nachname": p["nachname"],
-            "geburtsdatum": p["geburtsdatum"], "ausschlafen": self.ausschlafen_text(p)})
-        return pdf, medikationsplan.dateiname(p["name"], jetzt)
+            "geburtsdatum": p["geburtsdatum"],
+            "ausschlafen": self.ausschlafen_text(p, fassung=bool(versatz)),
+            "variante": self.ausschlaf_tage(p) if versatz else ""})
+        return pdf, medikationsplan.dateiname(p["name"], jetzt, "sonn-feiertage" if versatz else "")
 
     @staticmethod
-    def ausschlafen_text(p):
-        """„An Sonn- und Feiertagen (Nordrhein-Westfalen) alle Einnahmen 60 Min. später“ – oder ''."""
+    def ausschlaf_tage(p):
+        """„Sonn- und Feiertage“, „Samstage, Sonn- und Feiertage“ … – oder ''."""
+        teile = ["Samstage"] if p.get("ausschlafen_samstag") else []
+        if p.get("ausschlafen_sonntag") and p.get("ausschlafen_feiertag"):
+            teile.append("Sonn- und Feiertage")
+        else:
+            teile += [t for t, an in (("Sonntage", p.get("ausschlafen_sonntag")),
+                                      ("Feiertage", p.get("ausschlafen_feiertag"))) if an]
+        if len(teile) > 1 and "Sonn- und" not in teile[-1]:
+            return ", ".join(teile[:-1]) + " und " + teile[-1]
+        return ", ".join(teile)
+
+    def ausschlafen_text(self, p, fassung=False):
+        """Satz für den Medikationsplan – normal: „An Sonn- und Feiertagen (…) alle Einnahmen 60 Min.
+        später …“; fassung: „Gilt an Sonn- und Feiertagen (…): alle Zeiten 60 Min. später als …“."""
         if not p.get("ausschlafen_aktiv"):
             return ""
-        tage = [t for t, an in (("Samstagen", p.get("ausschlafen_samstag")), ("Sonn-", p.get("ausschlafen_sonntag")),
-                                ("Feiertagen", p.get("ausschlafen_feiertag"))) if an]
+        tage = self.ausschlaf_tage(p)
         if not tage:
             return ""
-        if tage[-1] == "Sonn-":
-            tage[-1] = "Sonntagen"
-        text = ", ".join(tage[:-1]) + (" und " if len(tage) > 1 else "") + tage[-1]
+        # Dativ: Samstage → Samstagen, Sonntage → Sonntagen, Feiertage → Feiertagen
+        dativ = re.sub(r"(Samstage|Sonntage|Feiertage)\b", r"\1n", tage)
         land = feiertage.BUNDESLAENDER.get(p.get("bundesland") or "NW", "")
-        return (f"An {text}{f' ({land})' if p.get('ausschlafen_feiertag') else ''} alle Einnahmen "
-                f"{int(p.get('ausschlafen_minuten') or 60)} Min. später – die Abstände bleiben gleich")
+        wo = f" ({land})" if p.get("ausschlafen_feiertag") else ""
+        minuten = int(p.get("ausschlafen_minuten") or 60)
+        if fassung:
+            return (f"Gilt an {dativ}{wo}: alle Zeiten {minuten} Min. später als im normalen Plan – "
+                    "die Abstände bleiben gleich")
+        return f"An {dativ}{wo} alle Einnahmen {minuten} Min. später – die Abstände bleiben gleich"
 
     def dauermedikamente(self, pers):
         geplant = {z["medikament_id"] for z in self.db.plan(pers)}

@@ -368,8 +368,11 @@ def _kopf(name, jetzt, extra):
         geb = datetime.strptime(extra["geburtsdatum"], "%Y-%m-%d").strftime("%d.%m.%Y")
     titel = (f"Medikationsplan{' – ' + voll if voll else ''}"
              + (f'<font name="Helvetica" size="12" color="#444444">  (geb. {geb})</font>' if geb else ""))
-    t = Table([[Paragraph(titel, KOPF_LINKS), Paragraph(f"Stand: {jetzt.strftime('%d.%m.%Y')}", KOPF_RECHTS)]],
-              colWidths=[None, 45 * mm])
+    rechts = f"Stand: {jetzt.strftime('%d.%m.%Y')}"
+    if extra.get("variante"):     # Fassung für Ausschlaftage
+        rechts = f'<font color="#c62828"><b>{extra["variante"]}</b></font> · {rechts}'
+    t = Table([[Paragraph(titel, KOPF_LINKS), Paragraph(rechts, KOPF_RECHTS)]],
+              colWidths=[None, 95 * mm if extra.get("variante") else 45 * mm])
     t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
                            ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
                            ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))
@@ -608,7 +611,8 @@ def erstellen(db, pers, name="", jetzt=None, extra=None):
                                + (" · <b>aut idem</b> = nicht gegen ein anderes Präparat austauschen"
                                   if any(z["medikament"].get("aut_idem") for z in zeilen) else ""), KLEIN))
         if extra.get("ausschlafen"):
-            teile.append(Paragraph(f"<b>{extra['ausschlafen']}.</b>", KLEIN))
+            farbe = ' color="#c62828"' if extra.get("variante") else ""
+            teile.append(Paragraph(f"<font{farbe}><b>{extra['ausschlafen']}.</b></font>", KLEIN))
         teile.extend(zeitachse(db, pers, breite, nummern))
     else:
         teile.append(Paragraph("Es sind keine Einnahmezeiten hinterlegt.", TEXT))
@@ -653,6 +657,6 @@ def erstellen(db, pers, name="", jetzt=None, extra=None):
     return puffer.getvalue()
 
 
-def dateiname(name, jetzt):
+def dateiname(name, jetzt, zusatz=""):
     from dienst import slug
-    return f"medikationsplan_{slug(name or 'plan')}_{jetzt.strftime('%Y-%m-%d')}.pdf"
+    return f"medikationsplan_{slug(name or 'plan')}{'_' + zusatz if zusatz else ''}_{jetzt.strftime('%Y-%m-%d')}.pdf"

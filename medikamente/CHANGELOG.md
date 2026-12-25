@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.37.1
+- Medikationsplan auch als Fassung **für Sonn- und Feiertage**: alle Uhrzeiten und die Zeitachse um die Ausschlafzeit später, oben rechts rot gekennzeichnet, Satz „Gilt an …“ darunter, eigener Dateiname. Knopf „😴 Plan für Sonn- und Feiertage“ im Reiter Arzt und im Plan, sobald Ausschlafen eingeschaltet ist
+
 ## 1.37.0
 - **😴 Ausschlafen:** An Sonn- und Feiertagen (gesetzliche Feiertage je Bundesland, selbst berechnet) und auf Wunsch samstags rücken alle Einnahmen um dieselbe Zeit nach hinten (Standard 60 Min.) – die Abstände bleiben gleich. Erinnerungen, Ankündigung, Essensfenster und Sensoren folgen; Hinweis in „Heute“, Satz im Medikationsplan, Vorschau der nächsten Ausschlaftage
 - Einnahmen eines Plan-Eintrags werden pro Tag nur noch einmal angelegt – auch wenn sich die Uhrzeit zwischendurch ändert

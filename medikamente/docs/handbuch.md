@@ -278,6 +278,9 @@ zwischen den Dosen bleiben gleich – wichtig etwa bei Levodopa. Erinnerungen,
 Ankündigung, Essensfenster und Sensoren richten sich danach; „Heute“ zeigt
 „😴 1. Weihnachtstag – heute alle Einnahmen 60 Min. später“, der
 Medikationsplan einen Satz dazu. Die Karte nennt die nächsten Ausschlaftage.
+Zusätzlich gibt es den Medikationsplan als eigene Fassung **😴 Plan für Sonn- und
+Feiertage** – mit den späteren Uhrzeiten, oben rechts gekennzeichnet (Reiter
+🩺 Arzt bzw. Plan).
 Bitte vorher mit der Ärztin oder dem Arzt absprechen.
 
 ### 5.3 Doch gegessen? „Ich habe gegessen“

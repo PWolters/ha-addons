@@ -874,7 +874,11 @@ def app_erstellen(d):
 
     @routes.get("/api/plan")
     async def plan(request):
-        return web.json_response({"plan": d.db.plan(person(request))})
+        pers = person(request)
+        p = d.konfig(pers)
+        return web.json_response({"plan": d.db.plan(pers),
+                                  "ausschlafen": {"tage": d.ausschlaf_tage(p), "minuten": p["ausschlafen_minuten"]}
+                                  if p.get("ausschlafen_aktiv") and d.ausschlaf_tage(p) else None})
 
     @routes.post("/api/plan")
     async def plan_neu(request):
@@ -982,11 +986,13 @@ def app_erstellen(d):
         daten = await request.json()
         jetzt = d.jetzt().replace(tzinfo=None)
         if daten.get("art") == "plan":
-            pdf, _ = await d.plan_pdf(pers, jetzt)
-            meta = {"dateiname": medikationsplan.dateiname(p["name"], jetzt),
-                    "titel": f"Medikationsplan {p['name']}",
-                    "betreff": f"Medikationsplan {p['name']} – Stand {jetzt.strftime('%d.%m.%Y')}",
-                    "text": f"Guten Tag,\n\nanbei der aktuelle Medikationsplan von {p['name']} "
+            ausnahme = bool(daten.get("ausnahme")) and p.get("ausschlafen_aktiv")
+            pdf, dateiname = await d.plan_pdf(pers, jetzt, ausnahme=ausnahme)
+            fuer = f" für {d.ausschlaf_tage(p)}" if ausnahme else ""
+            meta = {"dateiname": dateiname,
+                    "titel": f"Medikationsplan {p['name']}{fuer}",
+                    "betreff": f"Medikationsplan {p['name']}{fuer} – Stand {jetzt.strftime('%d.%m.%Y')}",
+                    "text": f"Guten Tag,\n\nanbei der aktuelle Medikationsplan{fuer} von {p['name']} "
                             f"(Stand {jetzt.strftime('%d.%m.%Y')}).\n\nMit freundlichen Grüßen\n"
                             f"{p['name']}"}
         else:
