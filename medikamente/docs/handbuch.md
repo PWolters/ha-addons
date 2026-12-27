@@ -45,10 +45,15 @@ Android. Unten gibt es sechs Reiter:
 |---|---|
 | 💊 **Heute** | Was jetzt fällig ist, Beweglichkeit eintragen, Essenszeiten, Übersicht des Tages, zusätzliche Einnahme |
 | 📈 **Tagebuch** | Beweglichkeit und Schlaf der letzten 7 Tage, nachträglich korrigieren |
-| 📦 **Vorrat** | Packung scannen, Medikamente anlegen und bearbeiten, Vorrat, Ärzte & Rezepte |
+| 📦 **Vorrat** | Bestand und Reichweite: Packung scannen, Packung zubuchen, Vorrat zählen |
 | 🕗 **Plan** | Einnahmezeiten mit Menge und Wochentagen |
 | 🩺 **Arzt** | Arzttermine, Dokumente, Medikationsplan und Arztbericht als PDF, Erinnerungen testen |
-| ⚙️ **Einstellen** | Mitteilungen, Eskalation, Kontakte, E-Mail, Vorrat, Profil |
+| ⚙️ **Einstellen** | Stammdaten in vier Unterreitern: **Allgemein** (Profil, Mitteilungen, Eskalation, Kontakte, E-Mail …), **Medikamente**, **Ärzte**, **Apotheke** |
+
+Die Trennung ist bewusst: Unter **Einstellen** steht, was sich selten
+ändert (Stammdaten – welche Medikamente, welche Ärzte, welche Apotheke).
+**Heute**, **Tagebuch** und **Vorrat** zeigen, was jeden Tag passiert
+(Einnahmen, Beweglichkeit, Bestand).
 
 Die Knöpfe sind bewusst groß – die App soll sich auch mit zitternden Händen
 bedienen lassen.
@@ -99,8 +104,8 @@ Unter **Einstellen → Mitteilungen**:
 ### 2.3 Medikamente anlegen
 
 Am schnellsten mit der Packung in der Hand: **Vorrat → 📷 Packung scannen**
-(siehe [7.2](#72-packung-scannen)). Ohne Packung: unten im Reiter **Vorrat**
-das Formular ausfüllen (siehe [7.1](#71-medikament-anlegen-und-bearbeiten)).
+(siehe [7.2](#72-packung-scannen)). Ohne Packung: **Einstellen → 💊 Medikamente →
+➕ Neues Medikament** und das Formular ausfüllen (siehe [7.1](#71-medikament-anlegen-und-bearbeiten)).
 
 ### 2.4 Einnahmezeiten eintragen
 
@@ -340,7 +345,7 @@ morgens nachträgt. Wer während einer Schlafphase ON/OFF einträgt, ist wach:
 Die Phase endet dann von selbst. Ein Zustand gilt bis zum nächsten Eintrag,
 höchstens 3 Stunden.
 
-Optional fragt die App regelmäßig nach (**Einstellen → Vorrat & Tagebuch →
+Optional fragt die App regelmäßig nach (**Einstellen → Vorrat, Rezepte, Termine & Tagebuch →
 Tagebuch-Abfrage per Push**, z. B. alle 3 Stunden zwischen 8 und 21 Uhr) –
 antworten direkt in der Mitteilung. Während des Schlafs wird nicht gefragt.
 
@@ -398,6 +403,13 @@ Schritte heute, Schrittlänge, Doppelstandphase, zuletzt empfangen).
 ## 7. Medikamente und Vorrat
 
 ### 7.1 Medikament anlegen und bearbeiten
+
+<img src="bilder/einst_medikamente.png" width="320" align="right" alt="Einstellen → Medikamente">
+
+Die Stammdaten stehen unter **Einstellen → 💊 Medikamente**: **➕ Neues
+Medikament** öffnet das Formular, **✏️ Bearbeiten** bzw. **🗑 Löschen** stehen
+bei jedem Medikament. Vom Reiter **Vorrat** führt **💊 Stammdaten** direkt
+zum jeweiligen Medikament.
 
 <img src="bilder/medikament_formular.png" width="320" alt="Medikament bearbeiten">
 
@@ -460,15 +472,17 @@ Ab dann wird diese PZN immer erkannt. **📋 PZN kopieren** und
 <img src="bilder/vorrat_eintrag.png" width="320" alt="Vorrat">
 
 Jedes Medikament zeigt den Vorrat und wie lange er nach Plan reicht
-(„reicht ≈ 6 Tage“, rot wenn knapp), den verschreibenden Arzt, ob ein Rezept
-angefordert ist, und die gescannte PZN.
+(„reicht ≈ 6 Tage“, rot wenn knapp), den Mindestbestand und ob ein Rezept
+angefordert ist. Arzt, PZN und die übrigen Stammdaten stehen unter
+**Einstellen → 💊 Medikamente**.
 
 - **+1 Packung** – nach dem Einkauf (ohne Scannen).
 - **Vorrat zählen** – Bestand korrigieren.
+- **💊 Stammdaten** – springt zu diesem Medikament unter Einstellen → Medikamente.
 - Bei Einnahmen zieht die App den Vorrat selbst ab.
 
 Wird ein Medikament knapp, kommt morgens (Uhrzeit unter **Einstellen →
-Vorrat & Tagebuch**) die Mitteilung **📦 Medikamente nachbestellen**.
+Vorrat, Rezepte, Termine & Tagebuch**) die Mitteilung **📦 Medikamente nachbestellen**.
 
 ---
 
@@ -482,7 +496,7 @@ Voraussetzung: Der Mailversand ist eingerichtet (SMTP, siehe
 
 <img src="bilder/arzt_formular.png" width="320" alt="Arzt bearbeiten">
 
-Unter **Vorrat → Ärzte & Rezepte**:
+Unter **Einstellen → 🩺 Ärzte**:
 
 - **Name**, **Praxis / Fachrichtung**, **E-Mail** (die Adresse für
   Rezeptanfragen), **Telefon**
@@ -505,7 +519,7 @@ Reicht ein Medikament nur noch **7 Tage** oder liegt es unter seinem
 **Mindestbestand**, geht ab der Hinweis-Uhrzeit (bis 20 Uhr) eine Mail an
 den verschreibenden Arzt. Sie enthält **alle** seine Medikamente, die in den
 nächsten **10 Tagen** auslaufen – mit Packungsgröße, PZN, Restmenge und
-„reicht bis“. Beide Zeiträume stellst du unter **Einstellen → Vorrat &
+„reicht bis“. Beide Zeiträume stellst du unter **Einstellen → Vorrat, Rezepte, Termine &
 Tagebuch** ein; dort lässt sich die Automatik auch abschalten.
 
 - Kopie an deine eigene E-Mail, Antworten der Praxis gehen an dich.
@@ -595,7 +609,7 @@ lizenzierte Arzneimitteldatenbank, mit der Apotheken und Praxen arbeiten; eine
 selbst gebaute Prüfung wäre lückenhaft und würde falsche Sicherheit geben.
 Stattdessen bringt sie den Plan schnell zur **Apotheke**:
 
-- Unter **Vorrat → Apotheke & Wechselwirkungen** die **Stammapotheke** mit
+- Unter **Einstellen → 🏥 Apotheke** die **Stammapotheke** mit
   E-Mail und Telefon eintragen.
 - **📧 Plan zur Prüfung senden** – zeigt die Mail als Vorschau und schickt den
   Medikationsplan (PDF, mit dem einscannbaren Code) mit der Bitte, alle
@@ -640,7 +654,7 @@ die App aus der **Adresse** beim Arzt (Ärzte & Rezepte); fehlt sie, merkt sie
 sich den Ort des ersten Termins als Praxisadresse.
 
 Die Erinnerung kommt **am Vorabend** (Standard 19:00) und **kurz vorher**
-(Standard 90 Minuten) – einstellbar unter **Einstellen → Vorrat & Tagebuch**.
+(Standard 90 Minuten) – einstellbar unter **Einstellen → Vorrat, Rezepte, Termine & Tagebuch**.
 Sie nennt alles, was man mitnehmen sollte:
 
 - 💳 **Versichertenkarte**, wenn sie bei diesem Arzt im Quartal noch nicht eingelesen ist
@@ -787,7 +801,12 @@ offen sind.
 ## 12. Alle Einstellungen
 
 Alles unter **Einstellen** gilt nur für das eigene Profil und sofort, ohne
-Neustart.
+Neustart. Oben wählst du den Unterreiter: **⚙️ Allgemein** (die Karten
+unten), **💊 Medikamente** ([Kapitel 7](#7-medikamente-und-vorrat)),
+**🩺 Ärzte** ([Kapitel 8](#8-ärzte-und-rezepte)) und **🏥 Apotheke**
+([8.6](#86-apotheke--wechselwirkungen)). Wer eine Freigabe hat, sieht dort
+nur Medikamente, Ärzte und Apotheke – „Allgemein“ bleibt dem Besitzer und
+dem Master vorbehalten.
 
 | Karte | Inhalt |
 |---|---|
@@ -801,7 +820,7 @@ Neustart.
 | **Anruf** | ha-sip oder Skript, Nummer, ab wann |
 | **So läuft eine Erinnerung ab** | Zeitstrahl der eingestellten Stufen |
 | **E-Mail-Versand** | zeigt die SMTP-Einstellungen, Test-Mail, Test der Rezeptanforderungen |
-| **Vorrat & Tagebuch** | Warnung ab Tagen und Uhrzeit, Rezepte automatisch anfordern (ab Tagen, Vorlauf), Tagebuch-Abfrage |
+| **Vorrat, Rezepte, Termine & Tagebuch** | Warnung ab Tagen und Uhrzeit, Rezepte automatisch anfordern (ab Tagen, Vorlauf), Tagebuch-Abfrage |
 | **Daten zurücksetzen** | Verlauf oder alles des eigenen Profils löschen |
 
 <img src="bilder/einst_mail.png" width="320" alt="E-Mail-Versand">

@@ -57,10 +57,11 @@ Home Assistant.
 1. App öffnen → Namen eingeben → Profil wird angelegt.
 2. **Einstellen → Mitteilungen:** eigenes Handy (`notify.mobile_app_…`) und
    eigene `person`-Entität wählen.
-3. **Einstellen → Profil:** Nachname, Geburtsdatum, eigene E-Mail.
-4. Medikamente anlegen (**Vorrat**, am einfachsten per Packungs-Scan) und
-   Einnahmezeiten eintragen (**Plan**).
-5. **Bericht → Erinnerungen testen:** jede Stufe einmal ausprobieren.
+3. **Einstellen → Allgemein → Profil:** Nachname, Geburtsdatum, eigene E-Mail.
+4. Medikamente anlegen (am einfachsten per Packungs-Scan unter **Vorrat**,
+   sonst **Einstellen → Medikamente**), Ärzte unter **Einstellen → Ärzte**,
+   und Einnahmezeiten eintragen (**Plan**).
+5. **Arzt → Erinnerungen testen:** jede Stufe einmal ausprobieren.
 
 Alles Weitere zur Bedienung steht im
 [Handbuch](https://github.com/PWolters/ha-addons/blob/main/medikamente/docs/handbuch.md).

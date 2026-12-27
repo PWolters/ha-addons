@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.38.0
+
+- **Aufgeräumt: Stammdaten und Bewegungsdaten getrennt.** **Einstellen** hat jetzt vier Unterreiter: **⚙️ Allgemein**, **💊 Medikamente**, **🩺 Ärzte** und **🏥 Apotheke**. Medikamente anlegen, bearbeiten und löschen, die Ärzte samt Rezeptanforderung und die Stammapotheke stehen dort.
+- Der Reiter **Vorrat** zeigt nur noch Bestand und Reichweite: Packung scannen, **+1 Packung**, **Vorrat zählen**. **💊 Stammdaten** springt direkt zum Medikament unter Einstellen.
+- Eine unbekannte Packung, die gescannt wird, öffnet das Formular unter Einstellen → Medikamente.
+- Wer eine Freigabe hat, sieht unter Einstellen nur Medikamente, Ärzte und Apotheke. „Allgemein“ bleibt dem Besitzer und dem Master vorbehalten. Bei „nur ansehen“ und „Einnahmen bestätigen“ sind die Knöpfe zum Ändern dort ausgeblendet.
+- Die Karte „Vorrat & Tagebuch“ heißt jetzt „Vorrat, Rezepte, Termine & Tagebuch“, weil sie auch diese Erinnerungen einstellt.
+
 ## 1.37.3
 - Ärzte: neues Feld **Website** („praxis-beispiel.de“ genügt, https:// ergänzt die App). Erscheint als Link beim Arzt und als Knopf „🌐 Website“ am Termin
 

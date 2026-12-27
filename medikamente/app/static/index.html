@@ -120,6 +120,11 @@
   .eb .tick.vorauss { background: none; border-left: 3px dotted #1a237e; width: 0; }
   .eb .jetzt { position: absolute; top: -9px; bottom: -9px; width: 0; border-left: 2px solid #000; }
   .eb .jetzt::after { content: "jetzt"; position: absolute; top: -18px; left: -14px; font-size: 11px; font-weight: 600; }
+  .unternav { display: flex; gap: 6px; margin: 0 0 12px; }
+  .unternav button { flex: 1 1 0; min-width: 0; min-height: 52px; padding: 4px 2px; border-radius: 12px; font-size: 13px;
+                     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1.15; }
+  .unternav button span { font-size: 19px; }
+  .unternav button.aktiv { background: var(--akzent); color: #fff; border-color: var(--akzent); }
   a.zeitkorr { color: var(--leise); text-decoration: none; white-space: nowrap; }
   .eb .mahl { position: absolute; top: -26px; font-size: 16px; transform: translateX(-50%); line-height: 1; }
   .eb .mahl::after { content: ""; position: absolute; left: 50%; top: 18px; height: 42px; border-left: 2px dashed #6d4c41; }
@@ -136,6 +141,8 @@
   #masterLeiste { margin: 6px 0 12px; }
   /* Freigabe „nur ansehen“: Knöpfe zum Ändern ausblenden (der Server prüft ohnehin) */
   body.nurlesen section[data-seite=heute] button, body.nurlesen section[data-seite=medikamente] button,
+  body:is(.nurlesen, .nurbestaetigen) [data-unter-seite] :is(button:not([data-kopieren]), input, select),
+  body.nurbestaetigen section[data-seite=medikamente] button,
   body.nurlesen section[data-seite=plan] button:not([data-plan-pdf]), body.nurlesen [data-schlaf-bearbeiten],
   body.nurlesen [data-schlaf-loeschen], body.nurlesen section[data-seite=tagebuch] [data-loeschen], body.nurlesen .schreiben { display: none !important; }
   #masterLeiste label { display: flex; align-items: center; gap: 10px; font-size: 16px; color: var(--leise); }
@@ -276,124 +283,9 @@
       <div id="scanErgebnis"></div>
     </div>
     <div class="karte">
-      <h2>Medikamente &amp; Vorrat</h2>
+      <h2>Vorrat</h2>
+      <div class="info" style="margin-bottom:10px">Bestand und Reichweite. Medikamente anlegen und ändern unter <a href="#" onclick="zeige('einstellungen', 'medikamente'); return false">Einstellen → Medikamente</a>.</div>
       <div id="medListe"></div>
-    </div>
-    <div class="karte">
-      <h2 id="mTitel">Neues Medikament</h2>
-      <input type="hidden" id="mId">
-      <input type="hidden" id="mPzn">
-      <div class="hinweis" id="mPznText" hidden></div>
-      <label class="feld">Name <input type="text" id="mName" placeholder="z. B. Levodopa/Benserazid"></label>
-      <div class="reihe">
-        <label class="feld">Stärke <input type="text" id="mStaerke" placeholder="100/25 mg"></label>
-        <label class="feld">Einheit
-          <select id="mEinheit">
-            <option>Tablette</option><option>Kapsel</option><option>Tropfen</option>
-            <option>Hub</option><option>Pflaster</option><option>Beutel</option>
-            <option>Zäpfchen</option><option>ml</option>
-          </select>
-        </label>
-      </div>
-      <div class="reihe">
-        <label class="feld">Vorrat (Stück) <input type="text" id="mVorrat" inputmode="decimal" placeholder="leer = nicht zählen"></label>
-        <label class="feld">Packungsgröße <input type="text" id="mPackung" inputmode="decimal" placeholder="z. B. 100"></label>
-      </div>
-      <div class="reihe">
-        <label class="feld">Verschreibt <select id="mArzt"></select></label>
-        <label class="feld">Mindestbestand (Stück) <input type="text" id="mMindest" inputmode="decimal" placeholder="leer = nach Reichweite"></label>
-      </div>
-      <label class="schalter"><input type="checkbox" id="mAutIdem"> <span><b>aut idem</b> – nicht gegen ein anderes Präparat austauschen</span></label>
-      <div class="info" style="margin:-4px 0 10px">Steht so in der Rezeptanforderung und im Medikationsplan, damit die Praxis das Aut-idem-Kreuz setzt und die Apotheke genau dieses Präparat abgibt.</div>
-      <div class="feld" style="margin-bottom:4px">Einnahme in Bezug auf die Mahlzeit</div>
-      <div class="reihe">
-        <label class="feld">Min. <b>vor</b> der Mahlzeit <input type="text" id="mNachher" inputmode="numeric" value="0" placeholder="z. B. 30"></label>
-        <label class="feld">Min. <b>nach</b> der Mahlzeit <input type="text" id="mVorher" inputmode="numeric" value="0" placeholder="z. B. 60"></label>
-      </div>
-      <div class="info" id="mMahlzeitText" style="margin:-4px 0 10px"></div>
-      <label class="feld">Hinweis <input type="text" id="mHinweis" placeholder="z. B. mit einem Glas Wasser"></label>
-      <div class="feld" style="margin-bottom:4px">Foto der Tablette / Kapsel</div>
-      <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px">
-        <img id="fotoVorschau" alt="" hidden>
-        <div style="display:flex;flex-direction:column;gap:8px;flex:1">
-          <button class="klein" id="fotoAufnehmen">📷 Foto hinzufügen</button>
-          <button class="klein gefahr" id="fotoWeg" hidden>Foto entfernen</button>
-        </div>
-      </div>
-      <input type="file" id="fotoDatei" accept="image/*" hidden>
-      <div class="info" style="margin:-6px 0 10px">Aufnehmen, aus der Fotomediathek oder aus „Dateien“. Tipp: Tablette auf einen einfarbigen Untergrund mit Kontrast legen (helle Tablette auf dunklem Blatt) und von oben fotografieren.</div>
-      <div class="reihe">
-        <button class="primaer" id="mSpeichern">Speichern</button>
-        <button id="mAbbrechen" hidden>Abbrechen</button>
-      </div>
-      <div class="meldung" id="mMeldung"></div>
-    </div>
-    <div class="karte" id="aerzteKarte">
-      <h2>Ärzte &amp; Rezepte</h2>
-      <div class="info" id="rezeptRegel" style="margin-bottom:8px"></div>
-      <div id="aerzteListe"></div>
-      <div id="rezeptPanel" hidden style="margin-top:12px;padding:12px;border:2px solid var(--blau, #039be5);border-radius:12px">
-        <b id="rpTitel"></b>
-        <div id="rpMeds" style="margin:8px 0"></div>
-        <div class="info">Vorschau der E-Mail:</div>
-        <pre id="rpText" style="white-space:pre-wrap;font:inherit;font-size:14px;background:#f5f5f5;padding:10px;border-radius:8px;max-height:320px;overflow:auto"></pre>
-        <div class="reihe">
-          <button class="primaer" id="rpSenden">📧 Jetzt senden</button>
-          <button id="rpTest">🧪 Test an mich</button>
-          <button id="rpZu">Abbrechen</button>
-        </div>
-        <div class="meldung" id="rpMeldung"></div>
-      </div>
-      <h3 id="aTitel" style="margin-top:16px">Arzt hinzufügen</h3>
-      <input type="hidden" id="aId">
-      <label class="feld">Name <input type="text" id="aName" placeholder="z. B. Dr. med. Anna Schmitz"></label>
-      <label class="feld">Praxis / Fachrichtung <input type="text" id="aPraxis" placeholder="z. B. Neurologie Kempen"></label>
-      <div class="reihe">
-        <label class="feld">E-Mail <input type="email" id="aEmail" autocapitalize="off" placeholder="rezepte@praxis.de"></label>
-        <label class="feld">Telefon <input type="tel" id="aTelefon"></label>
-      </div>
-      <label class="feld">Adresse <input type="text" id="aAdresse" maxlength="150" placeholder="z. B. Hessenring 21, 47906 Kempen"></label>
-      <label class="feld">Website <input type="url" id="aWebsite" maxlength="200" autocapitalize="off" placeholder="z. B. praxis-beispiel.de"></label>
-      <label class="feld">Anrede in der Mail <input type="text" id="aAnrede" placeholder="leer = „Guten Tag“, z. B. „Liebes Praxisteam“"></label>
-      <label class="schalter"><input type="checkbox" id="aDuzen"> 👋 Wir duzen uns (Mail per „du“, z. B. „Hallo Johannes“)</label>
-      <label class="feld">Zusatz in der Mail <input type="text" id="aHinweis" placeholder="z. B. „Bitte als E-Rezept auf die Karte.“"></label>
-      <label class="schalter"><input type="checkbox" id="aKarteNoetig" checked> 💳 Versichertenkarte muss im Quartal eingelesen sein</label>
-      <label class="feld">Karte zuletzt eingelesen <input type="date" id="aKarteAm"></label>
-      <label class="feld">📍 Zone der Praxis <select id="aZone"></select></label>
-      <div class="info" id="aZoneInfo" style="margin:-6px 0 10px"></div>
-      <div class="info" style="margin:-6px 0 10px">Gesetzlich Versicherte: Ohne eingelesene Karte im laufenden Quartal stellt die Praxis meist kein Rezept aus. Dann kommt statt der Mail eine Erinnerung, mit der Karte vorbeizugehen.</div>
-      <div class="feld" style="margin:6px 0 4px">🏖 Urlaub / Praxis geschlossen</div>
-      <div id="aUrlaube"></div>
-      <button class="klein" id="aUrlaubPlus" style="margin-bottom:10px">+ Zeitraum</button>
-      <div class="feld" style="margin:6px 0 4px">Vertretung während des Urlaubs</div>
-      <label class="feld">Name <input type="text" id="aVName" placeholder="z. B. Praxis Dr. Weber"></label>
-      <div class="reihe">
-        <label class="feld">E-Mail <input type="email" id="aVEmail" autocapitalize="off"></label>
-        <label class="feld">Telefon <input type="tel" id="aVTelefon"></label>
-      </div>
-      <div class="info" style="margin-bottom:10px">Vor dem Urlaub wird rechtzeitig für die ganze Zeit angefordert. Während des Urlaubs geht die Anforderung an die Vertretung – ohne deren E-Mail kommt eine Push-Nachricht zum Anrufen (sonst Bereitschaftsdienst 116 117).</div>
-      <div class="reihe">
-        <button class="primaer" id="aSpeichern">Speichern</button>
-        <button id="aAbbrechen" hidden>Abbrechen</button>
-      </div>
-      <div class="meldung" id="aMeldung"></div>
-      <div id="bestellListe" style="margin-top:14px"></div>
-    </div>
-    <div class="karte" id="apothekeKarte">
-      <h2>Apotheke &amp; Wechselwirkungen</h2>
-      <div class="info" id="apInfo" style="margin-bottom:10px"></div>
-      <label class="feld">Stammapotheke <input type="text" id="apName" placeholder="z. B. Burg-Apotheke"></label>
-      <div class="reihe">
-        <label class="feld">E-Mail <input type="email" id="apEmail" autocapitalize="off"></label>
-        <label class="feld">Telefon <input type="tel" id="apTelefon"></label>
-      </div>
-      <label class="schalter"><input type="checkbox" id="apErinnern"> Einmal im Jahr an die kostenlose Medikationsberatung erinnern</label>
-      <button id="apSpeichern" style="margin-bottom:10px">Speichern</button>
-      <div class="reihe">
-        <button class="primaer" id="apSenden">📧 Plan zur Prüfung senden</button>
-        <button id="apGemacht">✅ Beratung heute gemacht</button>
-      </div>
-      <div class="meldung" id="apMeldung"></div>
     </div>
   </section>
 
@@ -427,6 +319,13 @@
 
   <!-- ================= EINSTELLUNGEN ================= -->
   <section data-seite="einstellungen" hidden>
+    <div class="unternav" id="einstNav">
+      <button data-unter="allgemein" class="aktiv"><span>⚙️</span>Allgemein</button>
+      <button data-unter="medikamente"><span>💊</span>Medikamente</button>
+      <button data-unter="aerzte"><span>🩺</span>Ärzte</button>
+      <button data-unter="apotheke"><span>🏥</span>Apotheke</button>
+    </div>
+    <div data-unter-seite="allgemein">
     <div class="karte">
       <h2>Profil</h2>
       <label class="feld">Name (für Ansagen, Anrufe und Kontakte)
@@ -600,7 +499,7 @@
       <div class="meldung" id="mtRezeptMeldung"></div>
     </div>
     <div class="karte">
-      <h2>Vorrat &amp; Tagebuch</h2>
+      <h2>Vorrat, Rezepte, Termine &amp; Tagebuch</h2>
       <div class="reihe">
         <label class="feld">Nachbestellen ab (Tage) <input type="number" min="0" max="60" id="vTage"></label>
         <label class="feld">Hinweis um <input type="time" id="vUhrzeit"></label>
@@ -641,6 +540,135 @@
       <button class="gross gefahr" id="rVerlauf" style="font-size:17px">Verlauf löschen</button>
       <button class="gross gefahr" id="rAlles" style="font-size:17px">Alles löschen (auch Medikamente, Plan, Ärzte &amp; Dokumente)</button>
       <div class="meldung" id="rMeldung"></div>
+    </div>
+    </div>
+    <div data-unter-seite="medikamente" hidden>
+      <div class="karte">
+        <h2>Medikamente</h2>
+        <div class="info">Stammdaten: Name, Stärke, Packung, verschreibender Arzt, aut idem, Mahlzeit, Foto, PZN. Bestand und Packungen buchen unter <a href="#" onclick="zeige('medikamente'); return false">Vorrat</a>.</div>
+        <button class="primaer schreiben" id="mNeu" style="margin-top:10px">➕ Neues Medikament</button>
+        <div id="stammListe" style="margin-top:12px"></div>
+      </div>
+    <div class="karte" id="medFormular" hidden>
+      <h2 id="mTitel">Neues Medikament</h2>
+      <input type="hidden" id="mId">
+      <input type="hidden" id="mPzn">
+      <div class="hinweis" id="mPznText" hidden></div>
+      <label class="feld">Name <input type="text" id="mName" placeholder="z. B. Levodopa/Benserazid"></label>
+      <div class="reihe">
+        <label class="feld">Stärke <input type="text" id="mStaerke" placeholder="100/25 mg"></label>
+        <label class="feld">Einheit
+          <select id="mEinheit">
+            <option>Tablette</option><option>Kapsel</option><option>Tropfen</option>
+            <option>Hub</option><option>Pflaster</option><option>Beutel</option>
+            <option>Zäpfchen</option><option>ml</option>
+          </select>
+        </label>
+      </div>
+      <div class="reihe">
+        <label class="feld">Vorrat (Stück) <input type="text" id="mVorrat" inputmode="decimal" placeholder="leer = nicht zählen"></label>
+        <label class="feld">Packungsgröße <input type="text" id="mPackung" inputmode="decimal" placeholder="z. B. 100"></label>
+      </div>
+      <div class="reihe">
+        <label class="feld">Verschreibt <select id="mArzt"></select></label>
+        <label class="feld">Mindestbestand (Stück) <input type="text" id="mMindest" inputmode="decimal" placeholder="leer = nach Reichweite"></label>
+      </div>
+      <label class="schalter"><input type="checkbox" id="mAutIdem"> <span><b>aut idem</b> – nicht gegen ein anderes Präparat austauschen</span></label>
+      <div class="info" style="margin:-4px 0 10px">Steht so in der Rezeptanforderung und im Medikationsplan, damit die Praxis das Aut-idem-Kreuz setzt und die Apotheke genau dieses Präparat abgibt.</div>
+      <div class="feld" style="margin-bottom:4px">Einnahme in Bezug auf die Mahlzeit</div>
+      <div class="reihe">
+        <label class="feld">Min. <b>vor</b> der Mahlzeit <input type="text" id="mNachher" inputmode="numeric" value="0" placeholder="z. B. 30"></label>
+        <label class="feld">Min. <b>nach</b> der Mahlzeit <input type="text" id="mVorher" inputmode="numeric" value="0" placeholder="z. B. 60"></label>
+      </div>
+      <div class="info" id="mMahlzeitText" style="margin:-4px 0 10px"></div>
+      <label class="feld">Hinweis <input type="text" id="mHinweis" placeholder="z. B. mit einem Glas Wasser"></label>
+      <div class="feld" style="margin-bottom:4px">Foto der Tablette / Kapsel</div>
+      <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px">
+        <img id="fotoVorschau" alt="" hidden>
+        <div style="display:flex;flex-direction:column;gap:8px;flex:1">
+          <button class="klein" id="fotoAufnehmen">📷 Foto hinzufügen</button>
+          <button class="klein gefahr" id="fotoWeg" hidden>Foto entfernen</button>
+        </div>
+      </div>
+      <input type="file" id="fotoDatei" accept="image/*" hidden>
+      <div class="info" style="margin:-6px 0 10px">Aufnehmen, aus der Fotomediathek oder aus „Dateien“. Tipp: Tablette auf einen einfarbigen Untergrund mit Kontrast legen (helle Tablette auf dunklem Blatt) und von oben fotografieren.</div>
+      <div class="reihe">
+        <button class="primaer" id="mSpeichern">Speichern</button>
+        <button id="mAbbrechen" hidden>Abbrechen</button>
+      </div>
+      <div class="meldung" id="mMeldung"></div>
+    </div>
+    </div>
+    <div data-unter-seite="aerzte" hidden>
+    <div class="karte" id="aerzteKarte">
+      <h2>Ärzte &amp; Rezepte</h2>
+      <div class="info" id="rezeptRegel" style="margin-bottom:8px"></div>
+      <div id="aerzteListe"></div>
+      <div id="rezeptPanel" hidden style="margin-top:12px;padding:12px;border:2px solid var(--blau, #039be5);border-radius:12px">
+        <b id="rpTitel"></b>
+        <div id="rpMeds" style="margin:8px 0"></div>
+        <div class="info">Vorschau der E-Mail:</div>
+        <pre id="rpText" style="white-space:pre-wrap;font:inherit;font-size:14px;background:#f5f5f5;padding:10px;border-radius:8px;max-height:320px;overflow:auto"></pre>
+        <div class="reihe">
+          <button class="primaer" id="rpSenden">📧 Jetzt senden</button>
+          <button id="rpTest">🧪 Test an mich</button>
+          <button id="rpZu">Abbrechen</button>
+        </div>
+        <div class="meldung" id="rpMeldung"></div>
+      </div>
+      <h3 id="aTitel" style="margin-top:16px">Arzt hinzufügen</h3>
+      <input type="hidden" id="aId">
+      <label class="feld">Name <input type="text" id="aName" placeholder="z. B. Dr. med. Anna Schmitz"></label>
+      <label class="feld">Praxis / Fachrichtung <input type="text" id="aPraxis" placeholder="z. B. Neurologie Kempen"></label>
+      <div class="reihe">
+        <label class="feld">E-Mail <input type="email" id="aEmail" autocapitalize="off" placeholder="rezepte@praxis.de"></label>
+        <label class="feld">Telefon <input type="tel" id="aTelefon"></label>
+      </div>
+      <label class="feld">Adresse <input type="text" id="aAdresse" maxlength="150" placeholder="z. B. Hessenring 21, 47906 Kempen"></label>
+      <label class="feld">Website <input type="url" id="aWebsite" maxlength="200" autocapitalize="off" placeholder="z. B. praxis-beispiel.de"></label>
+      <label class="feld">Anrede in der Mail <input type="text" id="aAnrede" placeholder="leer = „Guten Tag“, z. B. „Liebes Praxisteam“"></label>
+      <label class="schalter"><input type="checkbox" id="aDuzen"> 👋 Wir duzen uns (Mail per „du“, z. B. „Hallo Johannes“)</label>
+      <label class="feld">Zusatz in der Mail <input type="text" id="aHinweis" placeholder="z. B. „Bitte als E-Rezept auf die Karte.“"></label>
+      <label class="schalter"><input type="checkbox" id="aKarteNoetig" checked> 💳 Versichertenkarte muss im Quartal eingelesen sein</label>
+      <label class="feld">Karte zuletzt eingelesen <input type="date" id="aKarteAm"></label>
+      <label class="feld">📍 Zone der Praxis <select id="aZone"></select></label>
+      <div class="info" id="aZoneInfo" style="margin:-6px 0 10px"></div>
+      <div class="info" style="margin:-6px 0 10px">Gesetzlich Versicherte: Ohne eingelesene Karte im laufenden Quartal stellt die Praxis meist kein Rezept aus. Dann kommt statt der Mail eine Erinnerung, mit der Karte vorbeizugehen.</div>
+      <div class="feld" style="margin:6px 0 4px">🏖 Urlaub / Praxis geschlossen</div>
+      <div id="aUrlaube"></div>
+      <button class="klein" id="aUrlaubPlus" style="margin-bottom:10px">+ Zeitraum</button>
+      <div class="feld" style="margin:6px 0 4px">Vertretung während des Urlaubs</div>
+      <label class="feld">Name <input type="text" id="aVName" placeholder="z. B. Praxis Dr. Weber"></label>
+      <div class="reihe">
+        <label class="feld">E-Mail <input type="email" id="aVEmail" autocapitalize="off"></label>
+        <label class="feld">Telefon <input type="tel" id="aVTelefon"></label>
+      </div>
+      <div class="info" style="margin-bottom:10px">Vor dem Urlaub wird rechtzeitig für die ganze Zeit angefordert. Während des Urlaubs geht die Anforderung an die Vertretung – ohne deren E-Mail kommt eine Push-Nachricht zum Anrufen (sonst Bereitschaftsdienst 116 117).</div>
+      <div class="reihe">
+        <button class="primaer" id="aSpeichern">Speichern</button>
+        <button id="aAbbrechen" hidden>Abbrechen</button>
+      </div>
+      <div class="meldung" id="aMeldung"></div>
+      <div id="bestellListe" style="margin-top:14px"></div>
+    </div>
+    </div>
+    <div data-unter-seite="apotheke" hidden>
+    <div class="karte" id="apothekeKarte">
+      <h2>Apotheke &amp; Wechselwirkungen</h2>
+      <div class="info" id="apInfo" style="margin-bottom:10px"></div>
+      <label class="feld">Stammapotheke <input type="text" id="apName" placeholder="z. B. Burg-Apotheke"></label>
+      <div class="reihe">
+        <label class="feld">E-Mail <input type="email" id="apEmail" autocapitalize="off"></label>
+        <label class="feld">Telefon <input type="tel" id="apTelefon"></label>
+      </div>
+      <label class="schalter"><input type="checkbox" id="apErinnern"> Einmal im Jahr an die kostenlose Medikationsberatung erinnern</label>
+      <button id="apSpeichern" style="margin-bottom:10px">Speichern</button>
+      <div class="reihe">
+        <button class="primaer" id="apSenden">📧 Plan zur Prüfung senden</button>
+        <button id="apGemacht">✅ Beratung heute gemacht</button>
+      </div>
+      <div class="meldung" id="apMeldung"></div>
+    </div>
     </div>
   </section>
 
@@ -858,10 +886,11 @@ function masterHinweisZeigen() {
   const p = allePersonen.find(x => x.id === (ansicht || eigeneId));
   if (fremd) { $("masterName").textContent = p ? p.name : ""; $("masterRecht").textContent = RECHT_HINWEIS[ansichtRecht()] || ""; }
   if (p) $("titel").textContent = `Medikamente – ${p.name}`;
-  // Einstellungen anderer gibt es nur für den Master
-  const ohneEinst = fremd && ansichtRecht() !== "master";
-  document.querySelector('nav button[data-tab="einstellungen"]').hidden = ohneEinst;
+  // Allgemeine Einstellungen anderer gibt es nur für den Master – Medikamente, Ärzte, Apotheke sieht jede Freigabe
+  const ohneAllgemein = fremd && ansichtRecht() !== "master";
+  document.querySelector('#einstNav button[data-unter="allgemein"]').hidden = ohneAllgemein;
   document.body.classList.toggle("nurlesen", fremd && ansichtRecht() === "lesen");
+  document.body.classList.toggle("nurbestaetigen", fremd && ansichtRecht() === "bestaetigen");
 }
 $("masterWahl").onchange = () => {
   ansicht = Number($("masterWahl").value);
@@ -888,12 +917,25 @@ function melden(id, text, fehler) {
 // ---------------- Navigation ----------------
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => zeige(b.dataset.tab));
 document.addEventListener("visibilitychange", () => { if (document.hidden && kameraAktiv) kameraStoppen(); });
-function zeige(tab) {
+let einstAktiv = "allgemein";
+function zeige(tab, unter) {
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("aktiv", b.dataset.tab === tab));
   document.querySelectorAll("section[data-seite]").forEach(s => s.hidden = s.dataset.seite !== tab);
-  ({heute: ladeHeute, tagebuch: ladeTagebuch, medikamente: ladeMedikamente, plan: ladePlan, mehr: ladeMehr, einstellungen: ladeEinstellungen})[tab]();
+  if (tab === "einstellungen") return einstUnter(unter || einstAktiv);
+  ({heute: ladeHeute, tagebuch: ladeTagebuch, medikamente: ladeMedikamente, plan: ladePlan, mehr: ladeMehr})[tab]();
   window.scrollTo(0, 0);
 }
+// Einstellen: Allgemein | Medikamente | Ärzte | Apotheke (Stammdaten getrennt von Vorrat und Einnahmen)
+function einstUnter(unter) {
+  const erlaubt = [...document.querySelectorAll("#einstNav button")].filter(b => !b.hidden).map(b => b.dataset.unter);
+  if (!erlaubt.includes(unter)) unter = erlaubt[0];
+  einstAktiv = unter;
+  document.querySelectorAll("#einstNav button").forEach(b => b.classList.toggle("aktiv", b.dataset.unter === unter));
+  document.querySelectorAll("[data-unter-seite]").forEach(d => d.hidden = d.dataset.unterSeite !== unter);
+  window.scrollTo(0, 0);
+  return ({allgemein: ladeEinstellungen, medikamente: ladeStamm, aerzte: ladeAerzte, apotheke: ladeAerzte})[unter]();
+}
+document.querySelectorAll("#einstNav button").forEach(b => b.onclick = () => einstUnter(b.dataset.unter));
 
 // ---------------- Heute ----------------
 async function ladeHeute() {
@@ -946,7 +988,7 @@ async function ladeHeute() {
       <ul class="medliste">${daten.naechste.medikamente.map(m => `<li>${esc(m)}</li>`).join("")}</ul></div>`;
   } else {
     fk.innerHTML = einrichten + `<div class="karte"><h2>Noch kein Plan</h2>
-      <div class="info">Lege unter <b>Vorrat</b> deine Medikamente an und trage unter <b>Plan</b> die Einnahmezeiten ein.</div></div>`;
+      <div class="info">Lege unter <b>Einstellen → Medikamente</b> deine Medikamente an (oder scanne die Packung unter <b>Vorrat</b>) und trage unter <b>Plan</b> die Einnahmezeiten ein.</div></div>`;
   }
 
   const liste = $("heuteListe");
@@ -1384,17 +1426,12 @@ async function ladeMedikamente() {
       <div class="kopf"><span style="display:flex;align-items:center;gap:10px">${pilleBild(m.id, m.foto, m.name + " " + m.staerke)}<b>${esc(m.name)} ${esc(m.staerke)}</b></span>
         ${m.aktiv ? "" : `<span class="abzeichen">inaktiv</span>`}</div>
       <div class="info">${vorrat}</div>
-      ${m.arzt_id ? `<div class="info">Verschreibt: ${esc((aerzteDaten.find(a => a.id === m.arzt_id) || {}).name || "?")}${m.mindestbestand !== null && m.mindestbestand !== undefined ? ` · Mindestbestand ${zahl(m.mindestbestand)}` : ""}</div>` : ""}
-      ${m.aut_idem ? `<div class="info"><b>aut idem</b> – nicht austauschen</div>` : ""}
+      ${m.mindestbestand !== null && m.mindestbestand !== undefined ? `<div class="info">Mindestbestand ${zahl(m.mindestbestand)}</div>` : ""}
       ${m.angefordert_am ? `<div class="info" style="color:#1565c0">📧 Rezept angefordert am ${datumKurz(m.angefordert_am)}</div>` : ""}
-      ${mahlzeitText(m.essen_vorher_min, m.essen_nachher_min) ? `<div class="info">Einnahme ${mahlzeitText(m.essen_vorher_min, m.essen_nachher_min)}</div>` : ""}
-      ${(m.pzn || []).map(z => `<div class="info" style="display:flex;align-items:center;gap:8px;margin-top:4px">PZN ${esc(z.pzn)}${z.packung ? ` (${zahl(z.packung)} St.)` : ""}
-        <button class="klein" data-kopieren="${esc(z.pzn)}" style="min-height:30px;padding:2px 8px">📋 kopieren</button></div>`).join("")}
       <div class="reihe" style="margin-top:8px">
         ${m.packung && m.vorrat !== null ? `<button class="klein" data-packung="${m.id}">+1 Packung (${zahl(m.packung)})</button>` : ""}
         ${m.vorrat !== null ? `<button class="klein" data-vorrat="${m.id}">Vorrat zählen</button>` : ""}
-        <button class="klein" data-bearbeiten="${m.id}">Bearbeiten</button>
-        <button class="klein gefahr" data-mloeschen="${m.id}">Löschen</button>
+        <button class="klein" data-stamm="${m.id}">💊 Stammdaten</button>
       </div></div>`;
   }).join("");
   el.querySelectorAll("[data-packung]").forEach(b => b.onclick = async () => {
@@ -1407,13 +1444,38 @@ async function ladeMedikamente() {
     try { await api("POST", `api/medikamente/${m.id}/vorrat`, {vorrat: neu}); ladeMedikamente(); }
     catch (e) { await frage(esc(e.message), [{text: "OK", wert: null}]); }
   });
+  el.querySelectorAll("[data-stamm]").forEach(b => b.onclick = async () => {
+    await zeige("einstellungen", "medikamente"); medBearbeiten(b.dataset.stamm);
+  });
+}
+
+// Stammdaten der Medikamente (Einstellen → Medikamente)
+async function ladeStamm() {
+  await ladeAerzte();
+  const j = await api("GET", "api/medikamente");
+  medDaten = j.medikamente;
+  const el = $("stammListe");
+  el.innerHTML = medDaten.length ? medDaten.map(m => `<div class="gruppe">
+      <div class="kopf"><span style="display:flex;align-items:center;gap:10px">${pilleBild(m.id, m.foto, m.name + " " + m.staerke)}<b>${esc(m.name)} ${esc(m.staerke)}</b></span>
+        ${m.aktiv ? "" : `<span class="abzeichen">inaktiv</span>`}</div>
+      <div class="info">${esc(m.einheit)}${m.packung ? ` · Packung ${zahl(m.packung)} St.` : ""}${m.arzt_id ? ` · verschreibt ${esc((aerzteDaten.find(a => a.id === m.arzt_id) || {}).name || "?")}` : ""}</div>
+      ${m.aut_idem ? `<div class="info"><b>aut idem</b> – nicht austauschen</div>` : ""}
+      ${mahlzeitText(m.essen_vorher_min, m.essen_nachher_min) ? `<div class="info">Einnahme ${mahlzeitText(m.essen_vorher_min, m.essen_nachher_min)}</div>` : ""}
+      ${m.hinweis ? `<div class="info">${esc(m.hinweis)}</div>` : ""}
+      ${(m.pzn || []).map(z => `<div class="info" style="display:flex;align-items:center;gap:8px;margin-top:4px">PZN ${esc(z.pzn)}${z.packung ? ` (${zahl(z.packung)} St.)` : ""}
+        <button class="klein" data-kopieren="${esc(z.pzn)}" style="min-height:30px;padding:2px 8px">📋 kopieren</button></div>`).join("")}
+      <div class="reihe" style="margin-top:8px">
+        <button class="klein schreiben" data-bearbeiten="${m.id}">✏️ Bearbeiten</button>
+        <button class="klein gefahr schreiben" data-mloeschen="${m.id}">🗑 Löschen</button>
+      </div></div>`).join("") : `<div class="leer">Noch keine Medikamente angelegt.</div>`;
   el.querySelectorAll("[data-bearbeiten]").forEach(b => b.onclick = () => medBearbeiten(b.dataset.bearbeiten));
   el.querySelectorAll("[data-mloeschen]").forEach(b => b.onclick = async () => {
     const m = medDaten.find(x => x.id == b.dataset.mloeschen);
     if (!await bestaetigen(`<b>${esc(m.name)}</b> samt Einnahmezeiten löschen? Bisherige Einnahmen bleiben im Bericht.`, "Löschen", true)) return;
-    await api("DELETE", `api/medikamente/${m.id}`); ladeMedikamente();
+    await api("DELETE", `api/medikamente/${m.id}`); ladeStamm();
   });
 }
+$("mNeu").onclick = () => { medBearbeiten(null); $("medFormular").hidden = false; $("mName").scrollIntoView({behavior: "smooth", block: "center"}); $("mName").focus(); };
 // ---------------- E-Mail-Test ----------------
 async function mailStand() {
   try {
@@ -1519,7 +1581,7 @@ async function neuesMedikamentHinweis(mid, name) {
     const a = await frage(`<b>Neues Medikament: ${esc(name)}</b><br><br>Wechselwirkungen mit Arzt oder Apotheke klären. ` +
       `Trägst du deine Stammapotheke ein, kann die App ihr den Plan direkt zur Prüfung schicken.`,
       [{text: "Apotheke eintragen", wert: "eintragen", klasse: "primaer"}, {text: "OK", wert: null}]);
-    if (a) $("apothekeKarte").scrollIntoView({behavior: "smooth", block: "start"});
+    if (a) zeige("einstellungen", "apotheke");
   }
 }
 
@@ -1569,7 +1631,7 @@ async function ladeAerzte() {
   $("aerzteListe").querySelectorAll("[data-aloeschen]").forEach(b => b.onclick = async () => {
     const a = aerzteDaten.find(x => x.id == b.dataset.aloeschen);
     if (!await bestaetigen(`<b>${esc(a.name)}</b> löschen? Die Medikamente bleiben, nur ohne Arzt.`, "Löschen", true)) return;
-    await api("DELETE", `api/aerzte/${a.id}`); ladeMedikamente();
+    await api("DELETE", `api/aerzte/${a.id}`); ladeAerzte();
   });
   $("aerzteListe").querySelectorAll("[data-anfordern]").forEach(b => b.onclick = () => rezeptPanel(Number(b.dataset.anfordern)));
   $("aerzteListe").querySelectorAll("[data-karte]").forEach(b => b.onclick = async () => {
@@ -1586,7 +1648,7 @@ async function ladeAerzte() {
            {text: "Abbrechen", wert: null}]);
     if (!antwort) return;
     b.disabled = true;
-    try { await api("POST", `api/aerzte/${a.id}/karte`, {mitgenommen: antwort === "mit"}); ladeMedikamente(); }
+    try { await api("POST", `api/aerzte/${a.id}/karte`, {mitgenommen: antwort === "mit"}); ladeAerzte(); }
     catch (e) { b.disabled = false; await frage(esc(e.message), [{text: "OK", wert: null}]); }
   });
   $("bestellListe").innerHTML = j.bestellungen.length ? `<div class="info"><b>Letzte Anforderungen</b><br>` +
@@ -1637,7 +1699,7 @@ $("aSpeichern").onclick = async () => {
   try {
     await api(id ? "PUT" : "POST", id ? `api/aerzte/${id}` : "api/aerzte", body);
     melden("aMeldung", "Gespeichert – jetzt beim Medikament unter „Verschreibt“ zuordnen.");
-    arztBearbeiten(null); ladeMedikamente();
+    arztBearbeiten(null); ladeAerzte();
   } catch (e) { melden("aMeldung", e.message, true); }
 };
 async function rezeptVorschau() {
@@ -1674,7 +1736,7 @@ $("rpSenden").onclick = async () => {
   try {
     const r = await api("POST", `api/aerzte/${rezeptFuer}/anfordern`, {medikamente: ids});
     melden("rpMeldung", `Gesendet an ${r.an}.`);
-    setTimeout(() => { $("rezeptPanel").hidden = true; ladeMedikamente(); }, 1500);
+    setTimeout(() => { $("rezeptPanel").hidden = true; ladeAerzte(); }, 1500);
   } catch (e) { melden("rpMeldung", e.message, true); $("rpSenden").disabled = false; }
 };
 
@@ -1711,10 +1773,10 @@ function medBearbeiten(id) {
   fotoNeu = null; fotoEntfernen = false;
   fotoVorschauSetzen(m.foto ? fotoUrl(m.id, m.foto) : null);
   $("mTitel").textContent = m.id ? "Medikament bearbeiten" : "Neues Medikament";
-  $("mAbbrechen").hidden = !m.id;
-  if (m.id) $("mName").scrollIntoView({behavior: "smooth", block: "center"});
+  $("mAbbrechen").hidden = false;
+  if (m.id) { $("medFormular").hidden = false; $("mName").scrollIntoView({behavior: "smooth", block: "center"}); }
 }
-$("mAbbrechen").onclick = () => medBearbeiten(null);
+$("mAbbrechen").onclick = () => { medBearbeiten(null); $("medFormular").hidden = true; window.scrollTo(0, 0); };
 $("mSpeichern").onclick = async () => {
   const id = $("mId").value;
   const body = {name: $("mName").value, staerke: $("mStaerke").value, einheit: $("mEinheit").value,
@@ -1729,13 +1791,14 @@ $("mSpeichern").onclick = async () => {
     const mid = id || r.id;
     if (fotoNeu) await fotoSenden(mid, fotoNeu);
     else if (fotoEntfernen && id) await api("DELETE", `api/medikamente/${id}/foto`);
-    melden("mMeldung", "Gespeichert"); medBearbeiten(null); await ladeMedikamente();
+    medBearbeiten(null); $("medFormular").hidden = true; await ladeStamm();
+    melden("mMeldung", ""); $("stammListe").scrollIntoView({behavior: "smooth", block: "start"});
     if (!id) neuesMedikamentHinweis(mid, body.name);
     // Verschreibender Arzt gewechselt → gleich beim neuen anfordern?
     if (id && r.neuer_arzt && await bestaetigen(`<b>${esc(body.name)}</b> verschreibt jetzt <b>${esc(r.neuer_arzt.name)}</b>.` +
         (r.neuer_arzt.war_angefordert ? "<br>Die bisherige Rezeptanforderung ging an den anderen Arzt." : "") +
         "<br><br>Jetzt ein Rezept bei " + esc(r.neuer_arzt.name) + " anfordern?", "📧 Rezept anfordern")) {
-      rezeptPanel(r.neuer_arzt.id, Number(mid));
+      await zeige("einstellungen", "aerzte"); rezeptPanel(r.neuer_arzt.id, Number(mid));
     }
   } catch (e) { melden("mMeldung", e.message, true); }
 };
@@ -1994,8 +2057,9 @@ function scanZeigen(r) {
 }
 
 // Neues Medikament aus einem Scan anlegen – optional mit Vorschlag vom Packungsfoto
-function neuAusScan(r, v) {
-  medBearbeiten(null);
+async function neuAusScan(r, v) {
+  await zeige("einstellungen", "medikamente");
+  medBearbeiten(null); $("medFormular").hidden = false;
   $("mPzn").value = r.pzn;
   if (v) {
     if (v.name) $("mName").value = v.name;
@@ -2296,9 +2360,9 @@ function anrufFelder() {
   $("aSkriptFeld").hidden = $("aModus").value !== "skript";
 }
 $("aModus").onchange = () => { anrufFelder(); eskalationZeichnen(); };
-document.querySelector('section[data-seite="einstellungen"]').addEventListener("input", eskalationZeichnen);
-document.querySelector('section[data-seite="einstellungen"]').addEventListener("change", eskalationZeichnen);
-document.querySelector('section[data-seite="einstellungen"]').addEventListener("click", (e) => {
+document.querySelector('[data-unter-seite="allgemein"]').addEventListener("input", eskalationZeichnen);
+document.querySelector('[data-unter-seite="allgemein"]').addEventListener("change", eskalationZeichnen);
+document.querySelector('[data-unter-seite="allgemein"]').addEventListener("click", (e) => {
   if (e.target.closest("button.gefahr, #waPlus")) setTimeout(eskalationZeichnen, 0);
 });
 $("eSpeichern").onclick = async () => {
@@ -2624,7 +2688,7 @@ function sendenPanel(uid) {
     <div style="margin:8px 0">${mitMail.length ? mitMail.map(a => `<label class="schalter"><input type="checkbox" value="${a.id}">
       <span>${esc(a.name)}${a.praxis || schonAn.has(a.email.toLowerCase()) ? `<br><span class="info">${[a.praxis ? esc(a.praxis) : "",
         schonAn.has(a.email.toLowerCase()) ? "📧 schon geschickt" : ""].filter(Boolean).join(" · ")}</span>` : ""}</span></label>`).join("")
-      : `<div class="info">Noch keine Ärzte mit E-Mail im Ärzte-Stamm (Vorrat → Ärzte &amp; Rezepte).</div>`}</div>
+      : `<div class="info">Noch keine Ärzte mit E-Mail im Ärzte-Stamm (Einstellen → Ärzte).</div>`}</div>
     <label class="feld">Weitere Adresse (optional) <input type="email" class="ulWeitere" autocapitalize="off" placeholder="z. B. praxis@beispiel.de"></label>
     <label class="feld">Persönliche Zeilen (optional) <textarea class="ulNachricht" rows="3" placeholder="z. B. Termin zur Nachkontrolle ist am 8. Januar."></textarea></label>
     <div class="info">Vorschau (je Arzt eine eigene Mail mit passender Anrede, PDF im Anhang):</div>
