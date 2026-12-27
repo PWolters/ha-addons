@@ -80,8 +80,9 @@ Unter **Einstellen → Profil** gehören außerdem hinein:
 
 Unter **Einstellen → Mitteilungen**:
 
-- **Erinnerungen an** – das eigene Handy aus der Liste (z. B.
-  „Erikas iPhone (Companion-App)“).
+- **Erinnerungen an** – ein oder mehrere Geräte ankreuzen (z. B. „Erikas iPhone“
+  und „Erikas iPad“). Jede Erinnerung geht an alle; wer auf einem Gerät
+  „Genommen“ tippt, räumt sie auf allen weg.
 - **Person** – die eigene `person`-Entität; damit weiß die App, ob du zu Hause
   bist (für die Durchsage).
 

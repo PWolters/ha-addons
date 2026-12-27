@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.37.2
+- **Mitteilungen an mehrere Geräte** (z. B. iPhone und iPad): unter Einstellen → Mitteilungen ankreuzen statt auswählen. Jede Erinnerung geht an alle Geräte; nach „Genommen“ verschwindet sie überall. Bisherige Einstellung bleibt erhalten
+
 ## 1.37.1
 - Medikationsplan auch als Fassung **für Sonn- und Feiertage**: alle Uhrzeiten und die Zeitachse um die Ausschlafzeit später, oben rechts rot gekennzeichnet, Satz „Gilt an …“ darunter, eigener Dateiname. Knopf „😴 Plan für Sonn- und Feiertage“ im Reiter Arzt und im Plan, sobald Ausschlafen eingeschaltet ist
 

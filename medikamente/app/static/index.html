@@ -448,9 +448,9 @@
     </div>
     <div class="karte">
       <h2>Mitteilungen</h2>
-      <label class="feld">Erinnerungen an
-        <select id="eNotify"></select>
-      </label>
+      <div class="feld">Erinnerungen an (ein oder mehrere Geräte, z. B. iPhone und iPad)
+        <div class="auswahl" id="eNotify" style="margin-top:6px"></div>
+      </div>
       <label class="feld">Person (für „Durchsage nur zu Hause“)
         <select id="ePerson"></select>
       </label>
@@ -2165,7 +2165,7 @@ async function ladeEinstellungen() {
   anrufFelder();
   $("vTage").value = w.vorrat_warnung_tage; $("vUhrzeit").value = w.vorrat_uhrzeit;
   $("tStunden").value = String(w.tagebuch_abfrage_stunden); $("tVon").value = w.tagebuch_von; $("tBis").value = w.tagebuch_bis;
-  optionen($("eNotify"), l.notify, w.benachrichtigen, "– bitte wählen –");
+  haken($("eNotify"), l.notify, (w.benachrichtigen || "").split(",").filter(Boolean), "geraet");
   optionen($("ePerson"), l.personen, w.person, "– keine –");
   optionen($("eTts"), l.tts, w.tts_entity, "– keine Durchsage –");
   const sonos = l.lautsprecher.filter(x => x.sonos), weitere = l.lautsprecher.filter(x => !x.sonos);
@@ -2303,7 +2303,7 @@ $("eSpeichern").onclick = async () => {
   const werte = (name) => [...document.querySelectorAll(`input[name=${name}]:checked`)].map(c => c.value);
   try {
     await api("POST", "api/einstellungen", {
-      benachrichtigen: $("eNotify").value, person: $("ePerson").value, tts_entity: $("eTts").value,
+      benachrichtigen: [...document.querySelectorAll("input[name=geraet]:checked")].map(c => c.value).join(","), person: $("ePerson").value, tts_entity: $("eTts").value,
       durchsage_lautsprecher: werte("ls"), kontakte: werte("kontakt"),
       name: $("eName").value, nachname: $("eNachname").value, geburtsdatum: $("eGeburt").value,
       eigene_email: $("eMail").value.trim(), rezept_aktiv: $("rAktiv").checked,

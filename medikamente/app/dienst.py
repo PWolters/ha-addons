@@ -383,8 +383,13 @@ class Dienst:
         neu["kritisch_ton"] = neu.get("kritisch_ton") or "default"
         if not re.fullmatch(r"[\w .()+-]{1,120}", neu["kritisch_ton"]):
             raise ValueError("Ton: bitte nur den Dateinamen, z. B. default oder Alarm.caf")
-        if neu["benachrichtigen"] and not neu["benachrichtigen"].startswith("notify."):
+        # mehrere Geräte möglich – als Liste oder durch Komma getrennt; gespeichert als „a,b“
+        ziele = neu["benachrichtigen"]
+        ziele = ziele if isinstance(ziele, list) else str(ziele or "").split(",")
+        ziele = list(dict.fromkeys(z.strip() for z in ziele if z and z.strip()))
+        if any(not z.startswith("notify.") for z in ziele):
             raise ValueError("Ungültiger Benachrichtigungsdienst")
+        neu["benachrichtigen"] = ",".join(ziele)
         if any(not k.startswith("notify.") for k in neu["kontakte"]):
             raise ValueError("Ungültiger Kontakt")
         if any(not m.startswith("media_player.") for m in neu["durchsage_lautsprecher"]):
@@ -624,10 +629,18 @@ class Dienst:
                 "lautstaerke": p.get("kritisch_lautstaerke") or 100,
                 "hinweiston": p.get("erinnerung_ton") or "default"}
 
+    @staticmethod
+    def _ziele(ziel):
+        """„notify.a,notify.b“ (oder Liste) → [notify.a, notify.b]"""
+        if isinstance(ziel, (list, tuple)):
+            return [z for z in ziel if z]
+        return [z.strip() for z in str(ziel or "").split(",") if z.strip()]
+
     async def push(self, ziel, titel, text, tag, aktionen=None, kritisch=False,
                    zeitkritisch=True, ton="default", lautstaerke=100, hinweiston="default",
                    lautlos=False):
-        if not ziel:
+        """Mitteilung an ein oder mehrere Geräte (z. B. iPhone und iPad)."""
+        if not self._ziele(ziel):
             _LOGGER.warning("Keine Mitteilung gesendet – kein Benachrichtigungsdienst gewählt (%s)",
                             titel)
             return False
@@ -654,14 +667,15 @@ class Dienst:
             daten["priority"] = "high"
         else:
             daten["push"] = {"sound": "default"}
-        return await self.ha.dienst_sicher("notify", self._notify_dienst(ziel),
-                                           {"title": titel, "message": text, "data": daten})
+        ergebnisse = [await self.ha.dienst_sicher("notify", self._notify_dienst(z),
+                                                  {"title": titel, "message": text, "data": daten})
+                      for z in self._ziele(ziel)]
+        return any(ergebnisse)
 
     async def push_loeschen(self, ziel, tag):
-        if not ziel:
-            return
-        await self.ha.dienst_sicher("notify", self._notify_dienst(ziel),
-                                    {"message": "clear_notification", "data": {"tag": tag}})
+        for z in self._ziele(ziel):
+            await self.ha.dienst_sicher("notify", self._notify_dienst(z),
+                                        {"message": "clear_notification", "data": {"tag": tag}})
 
     def _aktionen(self, p, geplant, kontakt=False):
         k = f"{p['id']}_{geplant}"
