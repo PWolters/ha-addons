@@ -13,8 +13,9 @@ import re
 import bmp
 import feiertage
 import gesundheit
+import kalender
 import mail
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
@@ -100,6 +101,15 @@ PERSON_STANDARD = {
     "ausschlafen_feiertag": True,
     "ausschlafen_samstag": False,
     "bundesland": "NW",
+    # Arzttermine in einen CalDAV-Kalender eintragen (z. B. Tobit David)
+    "kalender_aktiv": False,
+    "kalender_server": "",           # Adresse wie eingegeben
+    "kalender_url": "",              # gefundener Kalender
+    "kalender_name": "",
+    "kalender_benutzer": "",
+    "kalender_passwort": "",         # wird nie an die Oberfläche zurückgegeben
+    "kalender_ssl": True,            # Zertifikat prüfen
+    "kalender_alarm": 0,             # Erinnerung im Kalender (Minuten vorher, 0 = keine – die App erinnert selbst)
 }
 
 # Zahlenbereiche der Einstellungen
@@ -111,7 +121,10 @@ BEREICHE = {
     "verpasst_nach_minuten": (15, 720), "schlummern_minuten": (1, 120), "ankuendigung_minuten": (0, 60),
     "vorrat_warnung_tage": (0, 60), "tagebuch_abfrage_stunden": (0, 12),
     "termin_vorher_minuten": (0, 1440), "ausschlafen_minuten": (15, 180),
+    "kalender_alarm": (0, 2880),
 }
+KALENDER_FELDER = ("kalender_aktiv", "kalender_url", "kalender_benutzer", "kalender_passwort",
+                   "kalender_ssl", "kalender_alarm")
 class VersetzterPlan:
     """Datenbank-Hülle für den Medikationsplan an Ausschlaftagen: plan() liefert alle
     Uhrzeiten um ``minuten`` später (höchstens 23:59), alles andere wie die Datenbank."""
@@ -237,6 +250,9 @@ class Dienst:
         self.ha_url = ""
         self.master_ids, self.master_bekannt = set(), False
         self._beim_arzt = {}      # (person, arzt) → seit wann in der Zone der Praxis
+        self.kalender_status = {}  # Person → {zeit, ok, meldung, eingetragen, geloescht}
+        self._kalender_laeuft = {}  # Person → asyncio.Lock
+        self._kalender_aufgaben = set()
         self._zonen_namen = {}    # zone.xyz → Anzeigename (so steht er im Zustand der person)
         self._sensor_auffrischen = datetime.min
         self._wa_wartet = {}       # Nummer → {person: {geplant, rolle, ziel, zeit}}
@@ -303,12 +319,19 @@ class Dienst:
                 return p["id"]
         raise ValueError(f"Person „{angabe}“ nicht gefunden")
 
-    def einstellungen(self, pers):
+    def einstellungen(self, pers, verdeckt=True):
         k = self.konfig(pers)
-        return {"name": k["name"], **{f: k[f] for f in PERSON_STANDARD}}
+        werte = {"name": k["name"], **{f: k[f] for f in PERSON_STANDARD}}
+        if verdeckt:
+            werte["kalender_passwort_gesetzt"] = bool(werte["kalender_passwort"])
+            werte["kalender_passwort"] = ""
+        return werte
 
     def einstellungen_speichern(self, pers, werte):
-        neu = self.einstellungen(pers)
+        werte = dict(werte)
+        if not werte.get("kalender_passwort"):
+            werte.pop("kalender_passwort", None)       # leer = bisheriges Passwort behalten
+        neu = self.einstellungen(pers, verdeckt=False)
         name = str(werte.get("name", neu["name"]) or "").strip()[:40]
         if not name:
             raise ValueError("Name fehlt")
@@ -372,6 +395,13 @@ class Dienst:
         neu["termin_vorabend_aktiv"] = bool(neu.get("termin_vorabend_aktiv"))
         for f in ("ausschlafen_aktiv", "ausschlafen_sonntag", "ausschlafen_feiertag", "ausschlafen_samstag"):
             neu[f] = bool(neu.get(f))
+        neu["kalender_aktiv"] = bool(neu.get("kalender_aktiv"))
+        neu["kalender_ssl"] = bool(neu.get("kalender_ssl"))
+        neu["kalender_name"] = str(neu.get("kalender_name") or "")[:80]
+        if neu["kalender_url"] and not re.match(r"^https?://[^\s/]+", neu["kalender_url"]):
+            raise ValueError("Kalender-Adresse bitte mit http:// oder https://")
+        if neu["kalender_aktiv"] and not neu["kalender_url"]:
+            raise ValueError("Bitte zuerst „Kalender suchen“ und einen Kalender auswählen")
         if neu.get("bundesland") not in feiertage.BUNDESLAENDER:
             raise ValueError("Ungültiges Bundesland")
         if int(neu.get("rezept_vorlauf_tage") or 10) < int(neu.get("rezept_ab_tage") or 7):
@@ -413,7 +443,11 @@ class Dienst:
             self.einnahmen_erzeugen(jetzt)
         self.ha._zustaende_cache.clear()
         _LOGGER.info("Einstellungen von %s gespeichert", name)
-        return {"name": name, **neu}
+        if any(alt.get(k) != neu.get(k) for k in KALENDER_FELDER):
+            if alt.get("kalender_url") != neu.get("kalender_url"):
+                self.kalender_status.pop(pers, None)
+            self.kalender_anstossen(pers)
+        return {**self.einstellungen(pers), "name": name}
 
     async def auswahllisten(self):
         """Notify-Dienste, Lautsprecher, Personen und TTS-Dienste aus Home Assistant."""
@@ -939,6 +973,8 @@ class Dienst:
             await self._beratung_pruefen(p, jetzt)
             await self._arztbesuch_pruefen(p, jetzt)
             await self._arzttermine_pruefen(p, jetzt)
+            if p.get("kalender_aktiv") and jetzt.minute % 15 == 7:
+                self.kalender_anstossen(p["id"])
             await self._vorrat_pruefen(p, jetzt)
             await self._rezepte_pruefen(p, jetzt)
             await self._tagebuch_abfragen(p, jetzt)
@@ -1783,6 +1819,88 @@ class Dienst:
         if t.get("serie") and t.get("serie_anzahl", 0) > 1 and t.get("serie_nr") == t.get("serie_anzahl"):
             hinweise.append("🔁 Letzter Termin der Serie – an eine neue Verordnung denken")
         return hinweise
+
+    # --- Kalender (CalDAV) ------------------------------------------------------
+
+    def kalender_anstossen(self, pers):
+        """Abgleich im Hintergrund – Änderungen an Terminen sollen nicht auf den Server warten."""
+        aufgabe = asyncio.get_running_loop().create_task(self.kalender_abgleichen(pers))
+        self._kalender_aufgaben.add(aufgabe)
+        aufgabe.add_done_callback(self._kalender_aufgaben.discard)
+
+    def _kalender_client(self, p, server=None, benutzer=None, passwort=None, ssl_pruefen=None):
+        return kalender.CalDav(server or p.get("kalender_url"),
+                               p.get("kalender_benutzer") if benutzer is None else benutzer,
+                               passwort or p.get("kalender_passwort"),
+                               p.get("kalender_ssl", True) if ssl_pruefen is None else ssl_pruefen)
+
+    def kalender_ics(self, p, t):
+        return kalender.ics(p["id"], {**t, "beginn_utc": self.lokal(t["beginn"]).astimezone(timezone.utc)},
+                            "🩺 " + self.termin_wer(t),
+                            [h for h in self.termin_hinweise(p, t) if not h.startswith("📍")],
+                            int(p.get("kalender_alarm") or 0), self.jetzt())
+
+    async def kalender_abgleichen(self, pers):
+        """Termine ab 30 Tagen vor heute eintragen oder ändern, gelöschte im Kalender löschen.
+        Wurde der Kalender gewechselt oder der Abgleich ausgeschaltet, wird im alten aufgeräumt."""
+        sperre = self._kalender_laeuft.setdefault(pers, asyncio.Lock())
+        async with sperre:
+            p = self.konfig(pers)
+            jetzt = self.jetzt()
+            ziel = p.get("kalender_url") if p.get("kalender_aktiv") else ""
+            bekannt = {z["termin_id"]: z for z in self.db.alle("SELECT * FROM kalender_sync WHERE person_id = ?", pers)}
+            if not ziel and not bekannt:
+                return self.kalender_status.get(pers)
+            termine = {t["id"]: t for t in self.db.arzttermine(pers)} if ziel else {}
+            ab = self.text(jetzt - timedelta(days=30))[:16]
+            eingetragen = geloescht = 0
+            fehler = []
+            # 1. Weg damit: gelöschte Termine, Einträge im alten Kalender, alles beim Ausschalten
+            for tid, z in bekannt.items():
+                if tid in termine and z["kalender"] == ziel:
+                    continue
+                try:
+                    k = self._kalender_client(p, server=z["kalender"])
+                    await k.loeschen(z["kalender"], z["uid"])
+                    self.db.ausfuehren("DELETE FROM kalender_sync WHERE person_id = ? AND termin_id = ?", pers, tid)
+                    geloescht += 1
+                except kalender.KalenderFehler as e:
+                    fehler.append(str(e))
+                    if not ziel:
+                        break
+            # 2. Eintragen oder ändern
+            if ziel and not fehler:
+                k = self._kalender_client(p)
+                for tid, t in termine.items():
+                    if t["beginn"] < ab:
+                        continue
+                    text = self.kalender_ics(p, t)
+                    st = kalender.stand(text)
+                    z = bekannt.get(tid)
+                    if z and z["kalender"] == ziel and z["stand"] == st:
+                        continue
+                    try:
+                        u = kalender.uid(pers, tid)
+                        await k.ablegen(ziel, u, text)
+                        self.db.ausfuehren("INSERT OR REPLACE INTO kalender_sync (person_id, termin_id, kalender, uid, "
+                                           "stand, zeit) VALUES (?, ?, ?, ?, ?, ?)", pers, tid, ziel, u, st,
+                                           self.text(jetzt))
+                        eingetragen += 1
+                    except kalender.KalenderFehler as e:
+                        fehler.append(str(e))
+                        break                 # Server-Problem: beim nächsten Abgleich weiter
+            alt = self.kalender_status.get(pers) or {}
+            status = {"zeit": self.text(jetzt)[:16], "ok": not fehler, "meldung": fehler[0] if fehler else "",
+                      "eingetragen": eingetragen, "geloescht": geloescht,
+                      "im_kalender": self.db.eine("SELECT COUNT(*) AS n FROM kalender_sync WHERE person_id = ?",
+                                                  pers)["n"]}
+            if fehler and alt.get("ok", True):
+                _LOGGER.warning("Kalender-Abgleich für %s: %s", p["name"], fehler[0])
+            elif eingetragen or geloescht:
+                _LOGGER.info("Kalender-Abgleich für %s: %d eingetragen/geändert, %d gelöscht",
+                             p["name"], eingetragen, geloescht)
+            self.kalender_status[pers] = status
+            return status
 
     @staticmethod
     def termin_wer(t):

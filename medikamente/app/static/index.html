@@ -527,6 +527,23 @@
         <label class="feld">bis <input type="time" id="tBis"></label>
       </div>
     </div>
+    <div class="karte" id="kalenderKarte">
+      <h2>📅 Kalender (CalDAV)</h2>
+      <div class="info" style="margin-bottom:8px">Trägt die Arzttermine in deinen Kalender ein – z. B. Tobit David, Nextcloud oder iCloud. Die App bleibt führend: Änderungen und gelöschte Termine werden übernommen, Änderungen im Kalender selbst nicht zurückgeholt.</div>
+      <label class="schalter"><input type="checkbox" id="kAktiv"> Arzttermine in den Kalender eintragen</label>
+      <label class="feld">Server-Adresse <input type="url" id="kServer" autocapitalize="off" placeholder="z. B. https://david.example.de:8443/"></label>
+      <div class="reihe">
+        <label class="feld">Benutzer <input type="text" id="kBenutzer" autocapitalize="off" autocomplete="off"></label>
+        <label class="feld">Passwort <input type="password" id="kPasswort" autocomplete="new-password"></label>
+      </div>
+      <label class="schalter"><input type="checkbox" id="kSsl"> Zertifikat prüfen (bei eigenem, selbst signiertem Zertifikat ausschalten)</label>
+      <button id="kSuchen">🔎 Kalender suchen</button>
+      <label class="feld" id="kWahlFeld" hidden style="margin-top:10px">Kalender <select id="kWahl"></select></label>
+      <label class="feld">Erinnerung im Kalender (Min. vorher, 0 = keine) <input type="number" min="0" max="2880" id="kAlarm"></label>
+      <div class="info" id="kStatus"></div>
+      <button id="kJetzt" class="klein" style="margin-top:8px">🔄 Jetzt abgleichen</button>
+      <div class="meldung" id="kMeldung"></div>
+    </div>
     <button class="primaer gross" id="eSpeichern">Speichern</button>
     <div class="meldung" id="eMeldung"></div>
 
@@ -2231,6 +2248,7 @@ async function ladeEinstellungen() {
   anrufFelder();
   $("vTage").value = w.vorrat_warnung_tage; $("vUhrzeit").value = w.vorrat_uhrzeit;
   $("tStunden").value = String(w.tagebuch_abfrage_stunden); $("tVon").value = w.tagebuch_von; $("tBis").value = w.tagebuch_bis;
+  kalenderZeigen(w);
   haken($("eNotify"), l.notify, (w.benachrichtigen || "").split(",").filter(Boolean), "geraet");
   optionen($("ePerson"), l.personen, w.person, "– keine –");
   optionen($("eTts"), l.tts, w.tts_entity, "– keine Durchsage –");
@@ -2368,7 +2386,7 @@ document.querySelector('[data-unter-seite="allgemein"]').addEventListener("click
 $("eSpeichern").onclick = async () => {
   const werte = (name) => [...document.querySelectorAll(`input[name=${name}]:checked`)].map(c => c.value);
   try {
-    await api("POST", "api/einstellungen", {
+    const gespeichert = await api("POST", "api/einstellungen", {
       benachrichtigen: [...document.querySelectorAll("input[name=geraet]:checked")].map(c => c.value).join(","), person: $("ePerson").value, tts_entity: $("eTts").value,
       durchsage_lautsprecher: werte("ls"), kontakte: werte("kontakt"),
       name: $("eName").value, nachname: $("eNachname").value, geburtsdatum: $("eGeburt").value,
@@ -2390,6 +2408,7 @@ $("eSpeichern").onclick = async () => {
       anruf_nummer: $("aNummer").value, anruf_skript: $("aSkript").value,
       vorrat_warnung_tage: $("vTage").value, vorrat_uhrzeit: $("vUhrzeit").value,
       tagebuch_abfrage_stunden: $("tStunden").value, tagebuch_von: $("tVon").value, tagebuch_bis: $("tBis").value,
+      ...kalenderWerte(),
       mail_empfaenger: [...document.querySelectorAll("#meListe .me")].map(z => {
         const i = z.querySelectorAll("input"); return {name: i[0].value, adresse: i[1].value}; }),
       whatsapp_ich: $("waIch").value, whatsapp_konto: $("waKonto").value, whatsapp_ich_stufe: Number($("waStufe").value),
@@ -2397,8 +2416,65 @@ $("eSpeichern").onclick = async () => {
       whatsapp_kontakte: [...document.querySelectorAll("#waKontakte .wa")].map(z => {
         const i = z.querySelectorAll("input"); return {name: i[0].value, nummer: i[1].value}; })});
     melden("eMeldung", "Gespeichert");
+    kalenderZeigen(gespeichert.werte);
     $("titel").textContent = `Medikamente – ${$("eName").value}`;
+    if ($("kAktiv").checked) setTimeout(kalenderStatus, 3000);
   } catch (e) { melden("eMeldung", e.message, true); }
+};
+
+// ---------------- Kalender (CalDAV) ----------------
+let kalWerte = {};
+function kalenderZeigen(w) {
+  kalWerte = w;
+  $("kAktiv").checked = !!w.kalender_aktiv; $("kServer").value = w.kalender_server || w.kalender_url || "";
+  $("kBenutzer").value = w.kalender_benutzer || ""; $("kPasswort").value = "";
+  $("kPasswort").placeholder = w.kalender_passwort_gesetzt ? "gespeichert" : "";
+  $("kSsl").checked = w.kalender_ssl !== false; $("kAlarm").value = w.kalender_alarm ?? 0;
+  const sel = $("kWahl");
+  sel.innerHTML = w.kalender_url ? `<option value="${esc(w.kalender_url)}">${esc(w.kalender_name || w.kalender_url)}</option>` : "";
+  $("kWahlFeld").hidden = !w.kalender_url;
+  kalenderStatus();
+}
+function kalenderWerte() {
+  const sel = $("kWahl"), o = sel.options[sel.selectedIndex];
+  const w = {kalender_aktiv: $("kAktiv").checked, kalender_server: $("kServer").value.trim(),
+             kalender_benutzer: $("kBenutzer").value.trim(), kalender_ssl: $("kSsl").checked,
+             kalender_alarm: $("kAlarm").value || 0,
+             kalender_url: o ? o.value : "", kalender_name: o ? o.textContent : ""};
+  if ($("kPasswort").value) w.kalender_passwort = $("kPasswort").value;
+  return w;
+}
+async function kalenderStatus() {
+  try {
+    const s = (await api("GET", "api/kalender")).status;
+    $("kJetzt").hidden = !$("kAktiv").checked;
+    $("kStatus").innerHTML = !s ? ($("kAktiv").checked ? "Noch nicht abgeglichen." : "")
+      : s.ok ? `✅ Zuletzt abgeglichen ${datumKurz(s.zeit)} ${s.zeit.slice(11, 16)} Uhr · ${s.im_kalender} Termin${s.im_kalender === 1 ? "" : "e"} im Kalender`
+      : `<span style="color:#c62828">⚠️ Abgleich ${datumKurz(s.zeit)} ${s.zeit.slice(11, 16)} Uhr fehlgeschlagen: ${esc(s.meldung)}</span>`;
+  } catch (e) { $("kStatus").textContent = ""; }
+}
+$("kSuchen").onclick = async () => {
+  $("kSuchen").disabled = true; melden("kMeldung", "Verbinde …");
+  try {
+    const j = await api("POST", "api/kalender/suchen", {server: $("kServer").value.trim(), benutzer: $("kBenutzer").value.trim(),
+                                                       passwort: $("kPasswort").value, ssl: $("kSsl").checked});
+    const alt = $("kWahl").value;
+    $("kWahl").innerHTML = j.kalender.map(k => `<option value="${esc(k.url)}">${esc(k.name)}</option>`).join("");
+    if (j.kalender.some(k => k.url === alt)) $("kWahl").value = alt;
+    $("kWahlFeld").hidden = false;
+    melden("kMeldung", `${j.kalender.length} Kalender gefunden – auswählen, Häkchen setzen und unten „Speichern“.`);
+  } catch (e) { melden("kMeldung", "❌ " + e.message, true); }
+  $("kSuchen").disabled = false;
+};
+$("kJetzt").onclick = async () => {
+  $("kJetzt").disabled = true; melden("kMeldung", "Gleiche ab …");
+  try {
+    const s = (await api("POST", "api/kalender/abgleichen", {})).status;
+    if (s && !s.ok) melden("kMeldung", "❌ " + s.meldung, true);
+    else melden("kMeldung", `Fertig – ${s.eingetragen} eingetragen/geändert, ${s.geloescht} gelöscht.`);
+    kalenderStatus();
+  } catch (e) { melden("kMeldung", "❌ " + e.message, true); }
+  $("kJetzt").disabled = false;
 };
 
 async function zuruecksetzen(alles) {

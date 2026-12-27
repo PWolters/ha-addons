@@ -165,6 +165,16 @@ CREATE TABLE IF NOT EXISTS arzttermine (   -- Arzttermine mit Erinnerung
 
 CREATE INDEX IF NOT EXISTS arzttermine_person ON arzttermine (person_id, beginn);
 
+CREATE TABLE IF NOT EXISTS kalender_sync (  -- was schon im CalDAV-Kalender steht
+    person_id INTEGER NOT NULL,
+    termin_id INTEGER NOT NULL,
+    kalender TEXT NOT NULL,                  -- URL des Kalenders
+    uid TEXT NOT NULL,
+    stand TEXT NOT NULL,                     -- Prüfsumme des eingetragenen Inhalts
+    zeit TEXT NOT NULL,
+    PRIMARY KEY (person_id, termin_id)
+);
+
 CREATE TABLE IF NOT EXISTS unterlagen (    -- Dokumente: Arztbriefe, Entlassberichte, Befunde …
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     person_id INTEGER NOT NULL,
@@ -839,6 +849,7 @@ class Datenbank:
             self.ausfuehren("DELETE FROM pzn WHERE person_id = ?", pers)
             self.ausfuehren("DELETE FROM unterlagen_versand WHERE person_id = ?", pers)
             anzahl["termine"] = self.ausfuehren("DELETE FROM arzttermine WHERE person_id = ?", pers)
+            # kalender_sync bleibt: beim nächsten Abgleich werden die Termine auch im Kalender gelöscht
             anzahl["messwerte"] = self.ausfuehren("DELETE FROM gesundheit WHERE person_id = ?", pers)
             anzahl["dokumente"] = self.ausfuehren("DELETE FROM unterlagen WHERE person_id = ?", pers)
             shutil.rmtree(os.path.join(os.path.dirname(os.path.abspath(DB_DATEI)), "unterlagen", f"p{int(pers)}"),

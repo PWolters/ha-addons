@@ -675,6 +675,48 @@ Termine der nächsten 7 Tage stehen auch in **Heute**. **📅 In Kalender**
 Praxis. Im **Ärztehaus** (mehrere Ärzte in einer Zone) entscheidet ein Termin
 am selben Tag, bei wem die Karte eingelesen wurde – ohne Rückfrage.
 
+#### 📅 Kalender (CalDAV) – z. B. Tobit David
+
+<img src="bilder/einst_kalender.png" width="300" align="right" alt="Kalender (CalDAV)">
+
+Statt jeden Termin einzeln mit „📅 In Kalender“ zu übernehmen, trägt die App
+alle Arzttermine selbst in einen CalDAV-Kalender ein – **Tobit David**,
+Nextcloud, iCloud, mailbox.org und andere. Einrichtung unter
+**Einstellen → Allgemein → 📅 Kalender (CalDAV)**:
+
+1. **Server-Adresse** eintragen, bei David die Adresse des Servers mit dem
+   Port des Fernzugriffs (WebBox), z. B. `https://192.168.93.1:8443/`. Die
+   App sucht den Kalender selbst (über `/.well-known/caldav` und den
+   Benutzer). Klappt das nicht, die vollständige CalDAV-Adresse des Kalenders
+   angeben, wie sie auch das iPhone oder Thunderbird verwendet.
+2. **Benutzer** und **Passwort**: bei David die Zugangsdaten des
+   Fernzugriffs. CalDAV muss in David für den Fernzugriff freigeschaltet sein.
+3. Bei einem eigenen (selbst signierten) Zertifikat **Zertifikat prüfen**
+   ausschalten.
+4. **🔎 Kalender suchen**, den Kalender auswählen, **Arzttermine in den
+   Kalender eintragen** anhaken und **Speichern**.
+
+Danach gilt:
+
+- Neue, geänderte und gelöschte Termine (auch Serien) landen sofort im
+  Kalender, zusätzlich gleicht die App alle 15 Minuten ab. Eingetragen werden
+  Termine ab 30 Tagen vor heute.
+- Im Termin stehen Arzt, Ort, Dauer und die Hinweise (nüchtern,
+  Versichertenkarte, Rezepte, Medikationsplan, Notiz).
+- Die App ist führend: Was du im Kalender selbst änderst, wird beim nächsten
+  Abgleich wieder überschrieben. Termine also in der App ändern.
+- **Erinnerung im Kalender**: standardmäßig keine, weil die App am Vorabend
+  und vorher selbst erinnert. Wer zusätzlich eine Kalender-Erinnerung möchte,
+  trägt die Minuten ein.
+- Wird der Abgleich ausgeschaltet oder ein anderer Kalender gewählt, löscht
+  die App ihre Termine im bisherigen Kalender wieder.
+- Das Passwort wird nur in der App gespeichert und nie wieder angezeigt.
+  Zum Ändern einfach neu eintippen, leer lassen behält das alte.
+- Unter der Karte steht, wann zuletzt abgeglichen wurde und wie viele
+  Termine im Kalender stehen, oder was schiefging.
+
+<br clear="right">
+
 Sensor: `sensor.medikamente_<person>_naechster_arzttermin` (Zeitpunkt; Attribute
 `arzt`, `titel`, `ort`, `anzeige`), Ereignis `medikamente_arzttermin` bei jeder
 Erinnerung.
@@ -820,7 +862,8 @@ dem Master vorbehalten.
 | **Anruf** | ha-sip oder Skript, Nummer, ab wann |
 | **So läuft eine Erinnerung ab** | Zeitstrahl der eingestellten Stufen |
 | **E-Mail-Versand** | zeigt die SMTP-Einstellungen, Test-Mail, Test der Rezeptanforderungen |
-| **Vorrat, Rezepte, Termine & Tagebuch** | Warnung ab Tagen und Uhrzeit, Rezepte automatisch anfordern (ab Tagen, Vorlauf), Tagebuch-Abfrage |
+| **Vorrat, Rezepte, Termine & Tagebuch** | Warnung ab Tagen und Uhrzeit, Rezepte automatisch anfordern (ab Tagen, Vorlauf), Erinnerung an Arzttermine, Tagebuch-Abfrage |
+| **📅 Kalender (CalDAV)** | Arzttermine in einen Kalender eintragen (z. B. Tobit David): Server, Benutzer, Passwort, Kalender, Erinnerung |
 | **Daten zurücksetzen** | Verlauf oder alles des eigenen Profils löschen |
 
 <img src="bilder/einst_mail.png" width="320" alt="E-Mail-Versand">

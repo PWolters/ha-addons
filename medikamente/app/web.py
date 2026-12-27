@@ -30,6 +30,7 @@ import drucken
 import mail
 import medikationsplan
 import feiertage
+import kalender
 import packungstext
 import unterlagen
 from db import DB_DATEI, ZUSTAENDE
@@ -45,7 +46,7 @@ RECHT_TEXT = {"lesen": "nur ansehen", "bestaetigen": "ansehen und Einnahmen best
               "bearbeiten": "ansehen und bearbeiten"}
 # Einstellungen (Benachrichtigungen, Kontakte, persönliche Daten) und Freigaben
 # bleiben beim Besitzer – und beim Master
-NUR_BESITZER = re.compile(r"^/api/(einstellungen|zuruecksetzen|freigaben|test|rezept-test|mailtest|gesundheit/zugang)\b")
+NUR_BESITZER = re.compile(r"^/api/(einstellungen|zuruecksetzen|freigaben|test|rezept-test|mailtest|gesundheit/zugang|kalender)\b")
 HEALTH_PORT = int(os.environ.get("HEALTH_PORT", "8098"))
 BESTAETIGEN = re.compile(r"^/api/(genommen|gegessen|mahlzeit|spaeter|auslassen|einnahme|zusaetzlich"
                          r"|tagebuch|schlaf)\b")
@@ -1175,10 +1176,12 @@ def app_erstellen(d):
                                                     "serie_nr": nr, "serie_anzahl": len(zeiten)}, jetzt_t)
                    for nr, z in enumerate(zeiten, 1)]
             await d.sensoren(erzwingen=True)
+            d.kalender_anstossen(pers)
             return web.json_response({"ok": True, "id": ids[0], "anzahl": len(ids),
                                       "letzter": zeiten[-1].strftime("%Y-%m-%dT%H:%M")})
         tid = d.db.arzttermin_speichern(pers, daten, jetzt_t)
         await d.sensoren(erzwingen=True)
+        d.kalender_anstossen(pers)
         return web.json_response({"ok": True, "id": tid, "anzahl": 1})
 
     @routes.put("/api/arzttermine/{tid}")
@@ -1204,6 +1207,7 @@ def app_erstellen(d):
         if alt["serie"]:
             d.db._serie_nummerieren(pers, alt["serie"])
         await d.sensoren(erzwingen=True)
+        d.kalender_anstossen(pers)
         return web.json_response({"ok": True, "anzahl": anzahl})
 
     @routes.delete("/api/arzttermine/{tid}")
@@ -1214,6 +1218,7 @@ def app_erstellen(d):
         if not n:
             raise ValueError("Termin nicht gefunden")
         await d.sensoren(erzwingen=True)
+        d.kalender_anstossen(pers)
         return web.json_response({"ok": True, "anzahl": n})
 
     @routes.get("/api/arzttermine/{tid}/kalender.ics")
@@ -1224,25 +1229,41 @@ def app_erstellen(d):
         if not t:
             raise web.HTTPNotFound()
         p = d.konfig(pers)
-        beginn = d.lokal(t["beginn"]).astimezone(timezone.utc)
-        ende = beginn + timedelta(minutes=t["dauer"])
-        def esc_ics(x):
-            return str(x).replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
-        f = "%Y%m%dT%H%M%SZ"
-        zeilen = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Medikamente//Home Assistant//DE",
-                  "BEGIN:VEVENT", f"UID:medikamente-{pers}-{t['id']}@home-assistant",
-                  f"DTSTAMP:{datetime.now(timezone.utc).strftime(f)}",
-                  f"DTSTART:{beginn.strftime(f)}", f"DTEND:{ende.strftime(f)}",
-                  f"SUMMARY:{esc_ics('🩺 ' + d.termin_wer(t))}"]
-        if t["ort"]:
-            zeilen.append(f"LOCATION:{esc_ics(t['ort'])}")
-        hinweise = [h for h in d.termin_hinweise(p, t) if not h.startswith("📍")]   # Ort steht in LOCATION
-        if hinweise:
-            zeilen.append(f"DESCRIPTION:{esc_ics(chr(10).join(hinweise))}")
-        zeilen += ["BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-PT60M", "DESCRIPTION:Arzttermin", "END:VALARM",
-                   "END:VEVENT", "END:VCALENDAR"]
-        return web.Response(body="\r\n".join(zeilen).encode(), content_type="text/calendar", charset="utf-8",
+        text = kalender.ics(pers, {**t, "beginn_utc": d.lokal(t["beginn"]).astimezone(timezone.utc)},
+                            "🩺 " + d.termin_wer(t), [h for h in d.termin_hinweise(p, t) if not h.startswith("📍")],
+                            60, d.jetzt())
+        return web.Response(body=text.encode(), content_type="text/calendar", charset="utf-8",
                             headers={"Content-Disposition": f'attachment; filename="Arzttermin-{t["beginn"][:10]}.ics"'})
+
+    # --- Kalender (CalDAV) ----------------------------------------------------
+
+    @routes.get("/api/kalender")
+    async def kalender_stand(request):
+        pers = person(request)
+        return web.json_response({"ok": True, "status": d.kalender_status.get(pers)})
+
+    @routes.post("/api/kalender/suchen")
+    async def kalender_suchen(request):
+        """Mit Adresse, Benutzer und Passwort die Kalender des Benutzers finden.
+        Leeres Passwort = das gespeicherte verwenden."""
+        pers = person(request)
+        e = await request.json()
+        p = d.konfig(pers)
+        try:
+            k = d._kalender_client(p, server=str(e.get("server") or "").strip(),
+                                   benutzer=str(e.get("benutzer") or "").strip(),
+                                   passwort=str(e.get("passwort") or ""), ssl_pruefen=bool(e.get("ssl", True)))
+            liste = await k.kalender_suchen()
+        except kalender.KalenderFehler as f:
+            raise ValueError(str(f))
+        return web.json_response({"ok": True, "kalender": liste})
+
+    @routes.post("/api/kalender/abgleichen")
+    async def kalender_jetzt(request):
+        pers = person(request)
+        if not d.konfig(pers).get("kalender_aktiv"):
+            raise ValueError("Der Kalender-Abgleich ist ausgeschaltet")
+        return web.json_response({"ok": True, "status": await d.kalender_abgleichen(pers)})
 
     # --- Dokumente (Arztbriefe, Entlassberichte …) -----------------------------
 

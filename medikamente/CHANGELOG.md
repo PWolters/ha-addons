@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.39.0
+
+- **Arzttermine im Kalender (CalDAV)** – z. B. **Tobit David**, Nextcloud oder iCloud. Unter Einstellen → Allgemein → 📅 Kalender Server, Benutzer und Passwort eintragen, **Kalender suchen**, auswählen, speichern.
+  - Neue, geänderte und gelöschte Termine (auch Serien) werden sofort übernommen, zusätzlich alle 15 Minuten abgeglichen.
+  - Die App ist führend, Änderungen im Kalender werden nicht zurückgeholt.
+  - Anmeldung per Basic oder Digest, Kalender werden über `/.well-known/caldav` und den Benutzer gefunden. Für eigene Zertifikate lässt sich die Prüfung ausschalten.
+  - Ausschalten oder Kalenderwechsel räumt die Termine im bisherigen Kalender wieder ab.
+  - Das Passwort wird nie an die Oberfläche zurückgegeben.
+- Die Kalenderdatei „📅 In Kalender“ bricht lange Zeilen jetzt nach RFC 5545 um.
+
 ## 1.38.0
 
 - **Aufgeräumt: Stammdaten und Bewegungsdaten getrennt.** **Einstellen** hat jetzt vier Unterreiter: **⚙️ Allgemein**, **💊 Medikamente**, **🩺 Ärzte** und **🏥 Apotheke**. Medikamente anlegen, bearbeiten und löschen, die Ärzte samt Rezeptanforderung und die Stammapotheke stehen dort.
