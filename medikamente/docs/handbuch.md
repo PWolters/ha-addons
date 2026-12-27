@@ -488,6 +488,8 @@ Unter **Vorrat → Ärzte & Rezepte**:
   Rezeptanfragen), **Telefon**
 - **Anrede in der Mail** – z. B. „Liebes Praxisteam“ (leer = „Guten Tag“); das
   Komma dahinter setzt die App
+- **Adresse** und **Website** – die Website steht als Link beim Arzt und am Termin
+  (für Online-Terminbuchung, Öffnungszeiten)
 - **👋 Wir duzen uns** – die ganze Mail per du („bitte stell mir …“, „Viele Grüße“)
 - **Zusatz in der Mail** – z. B. „Bitte als E-Rezept auf die Gesundheitskarte.“
 - **💳 Versichertenkarte muss im Quartal eingelesen sein** und **Karte zuletzt

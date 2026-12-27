@@ -213,6 +213,19 @@ def _medikament_daten(daten):
     }
 
 
+def _website(wert):
+    """„praxis-mustermann.de“ → „https://praxis-mustermann.de“; nur http(s)."""
+    w = str(wert or "").strip()[:200]
+    if not w:
+        return ""
+    if not re.match(r"^https?://", w, re.I):
+        w = "https://" + w.lstrip("/")
+    # Rechnername mit Punkt (praxis.de), optional Port und Pfad – sonst keine Website
+    if not re.fullmatch(r"https?://[^\s/:@]+\.[^\s/:@.]{2,}(:\d{1,5})?(/\S*)?", w, re.I):
+        raise ValueError("Website: bitte eine Adresse wie praxis-beispiel.de")
+    return w
+
+
 def _arzt_daten(daten):
     name = str(daten.get("name") or "").strip()
     if not name:
@@ -223,6 +236,7 @@ def _arzt_daten(daten):
     return {"name": name[:80], "praxis": str(daten.get("praxis") or "").strip()[:80], "email": email[:120],
             "telefon": str(daten.get("telefon") or "").strip()[:40],
             "adresse": str(daten.get("adresse") or "").strip()[:150],
+            "website": _website(daten.get("website")),
             "anrede": str(daten.get("anrede") or "").strip()[:80],
             "hinweis": str(daten.get("hinweis") or "").strip()[:300],
             "vertretung_name": str(daten.get("vertretung_name") or "").strip()[:80],

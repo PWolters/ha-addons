@@ -259,6 +259,8 @@ class Datenbank:
             self._con.execute("ALTER TABLE aerzte ADD COLUMN duzen INTEGER NOT NULL DEFAULT 0")
         if "adresse" not in spalten:        # Praxisadresse (Vorschlag für Termine)
             self._con.execute("ALTER TABLE aerzte ADD COLUMN adresse TEXT NOT NULL DEFAULT ''")
+        if "website" not in spalten:        # Praxis-Website (Online-Termine, Öffnungszeiten)
+            self._con.execute("ALTER TABLE aerzte ADD COLUMN website TEXT NOT NULL DEFAULT ''")
         spalten = {z["name"] for z in self._con.execute("PRAGMA table_info(arzttermine)")}
         if "serie" not in spalten:          # regelmäßige Termine (Physio …): gemeinsame Kennung
             self._con.execute("ALTER TABLE arzttermine ADD COLUMN serie TEXT NOT NULL DEFAULT ''")
@@ -373,7 +375,7 @@ class Datenbank:
                          "arzt_id", "mindestbestand", "aut_idem")
     FELDER_ARZT = ("name", "praxis", "email", "telefon", "anrede", "hinweis",
                    "vertretung_name", "vertretung_email", "vertretung_telefon",
-                   "karte_am", "karte_noetig", "zone", "duzen", "adresse")
+                   "karte_am", "karte_noetig", "zone", "duzen", "adresse", "website")
 
     def karte_eingelesen(self, pers, aid, datum):
         self.ausfuehren("UPDATE aerzte SET karte_am = ? WHERE id = ? AND person_id = ?", datum, aid, pers)
@@ -641,14 +643,14 @@ class Datenbank:
 
     def arzttermine(self, pers, ab=None, bis=None):
         return self.alle("SELECT t.*, a.name AS arzt_name, a.praxis AS arzt_praxis, a.telefon AS arzt_telefon, "
-                         "a.adresse AS arzt_adresse "
+                         "a.adresse AS arzt_adresse, a.website AS arzt_website "
                          "FROM arzttermine t LEFT JOIN aerzte a ON a.id = t.arzt_id "
                          "WHERE t.person_id = ? AND t.beginn >= ? AND t.beginn < ? ORDER BY t.beginn",
                          pers, ab or "0000", bis or "9999")
 
     def arzttermin(self, pers, tid):
         return self.eine("SELECT t.*, a.name AS arzt_name, a.praxis AS arzt_praxis, a.telefon AS arzt_telefon, "
-                         "a.adresse AS arzt_adresse FROM arzttermine t LEFT JOIN aerzte a ON a.id = t.arzt_id "
+                         "a.adresse AS arzt_adresse, a.website AS arzt_website FROM arzttermine t LEFT JOIN aerzte a ON a.id = t.arzt_id "
                          "WHERE t.id = ? AND t.person_id = ?", tid, pers)
 
     def arzttermin_speichern(self, pers, daten, jetzt, tid=None):

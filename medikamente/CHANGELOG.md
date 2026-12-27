@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.37.3
+- Ärzte: neues Feld **Website** („praxis-beispiel.de“ genügt, https:// ergänzt die App). Erscheint als Link beim Arzt und als Knopf „🌐 Website“ am Termin
+
 ## 1.37.2
 - **Mitteilungen an mehrere Geräte** (z. B. iPhone und iPad): unter Einstellen → Mitteilungen ankreuzen statt auswählen. Jede Erinnerung geht an alle Geräte; nach „Genommen“ verschwindet sie überall. Bisherige Einstellung bleibt erhalten
 
