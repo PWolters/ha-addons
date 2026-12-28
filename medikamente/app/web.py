@@ -34,6 +34,7 @@ import kalender
 import packungstext
 import unterlagen
 from db import DB_DATEI, ZUSTAENDE
+import dienst
 from dienst import PERSON_STANDARD
 
 _LOGGER = logging.getLogger("medikamente.web")
@@ -1234,6 +1235,44 @@ def app_erstellen(d):
                             60, d.jetzt())
         return web.Response(body=text.encode(), content_type="text/calendar", charset="utf-8",
                             headers={"Content-Disposition": f'attachment; filename="Arzttermin-{t["beginn"][:10]}.ics"'})
+
+    # --- Eigener Urlaub ----------------------------------------------------------
+
+    def _reise_daten(e):
+        try:
+            von = date.fromisoformat(str(e.get("von") or ""))
+            bis = date.fromisoformat(str(e.get("bis") or ""))
+        except ValueError:
+            raise ValueError("Bitte Abreise und Rückkehr als Datum angeben")
+        if bis < von:
+            raise ValueError("Die Rückkehr liegt vor der Abreise")
+        if (bis - von).days > 366:
+            raise ValueError("Ein Urlaub kann höchstens ein Jahr dauern")
+        return {"von": von.isoformat(), "bis": bis.isoformat(), "ziel": str(e.get("ziel") or "").strip()[:60]}
+
+    @routes.get("/api/reisen")
+    async def reisen_liste(request):
+        pers = person(request)
+        return web.json_response({"ok": True, "reisen": d.reisen_check(pers), "reserve": dienst.REISE_RESERVE})
+
+    @routes.post("/api/reisen")
+    async def reise_neu(request):
+        pers = person(request)
+        rid = d.db.reise_speichern(pers, _reise_daten(await request.json()))
+        return web.json_response({"ok": True, "id": rid})
+
+    @routes.put("/api/reisen/{rid}")
+    async def reise_aendern(request):
+        pers = person(request)
+        d.db.reise_speichern(pers, _reise_daten(await request.json()), int(request.match_info["rid"]))
+        return web.json_response({"ok": True})
+
+    @routes.delete("/api/reisen/{rid}")
+    async def reise_loeschen(request):
+        pers = person(request)
+        if not d.db.ausfuehren("DELETE FROM reisen WHERE id = ? AND person_id = ?", int(request.match_info["rid"]), pers):
+            raise ValueError("Urlaub nicht gefunden")
+        return web.json_response({"ok": True})
 
     # --- Kalender (CalDAV) ----------------------------------------------------
 

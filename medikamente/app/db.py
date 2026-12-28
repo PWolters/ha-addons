@@ -119,6 +119,14 @@ CREATE TABLE IF NOT EXISTS arzt_urlaub (  -- Praxis geschlossen (von/bis einschl
     bis TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS reisen (  -- eigener Urlaub: Vorrat muss bis zum Ende reichen
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    person_id INTEGER NOT NULL,
+    von TEXT NOT NULL,                 -- JJJJ-MM-TT (Abreise)
+    bis TEXT NOT NULL,                 -- JJJJ-MM-TT (Rückkehr, einschließlich)
+    ziel TEXT NOT NULL DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS bestellungen (   -- verschickte Rezeptanforderungen
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     person_id INTEGER NOT NULL,
@@ -397,6 +405,24 @@ class Datenbank:
             sql += " AND bis >= ?"
             werte.append(ab)
         return self.alle(sql + " ORDER BY von", *werte)
+
+    def reisen(self, pers, ab=None):
+        sql = "SELECT * FROM reisen WHERE person_id = ?"
+        werte = [pers]
+        if ab:
+            sql += " AND bis >= ?"
+            werte.append(ab)
+        return self.alle(sql + " ORDER BY von", *werte)
+
+    def reise_speichern(self, pers, daten, rid=None):
+        if rid:
+            n = self.ausfuehren("UPDATE reisen SET von = ?, bis = ?, ziel = ? WHERE id = ? AND person_id = ?",
+                                daten["von"], daten["bis"], daten["ziel"], rid, pers)
+            if not n:
+                raise ValueError("Urlaub nicht gefunden")
+            return rid
+        return self.ausfuehren("INSERT INTO reisen (person_id, von, bis, ziel) VALUES (?, ?, ?, ?)",
+                              pers, daten["von"], daten["bis"], daten["ziel"])
 
     def urlaube_setzen(self, arzt_id, liste):
         self.ausfuehren("DELETE FROM arzt_urlaub WHERE arzt_id = ?", arzt_id)
@@ -849,6 +875,7 @@ class Datenbank:
             self.ausfuehren("DELETE FROM pzn WHERE person_id = ?", pers)
             self.ausfuehren("DELETE FROM unterlagen_versand WHERE person_id = ?", pers)
             anzahl["termine"] = self.ausfuehren("DELETE FROM arzttermine WHERE person_id = ?", pers)
+            self.ausfuehren("DELETE FROM reisen WHERE person_id = ?", pers)
             # kalender_sync bleibt: beim nächsten Abgleich werden die Termine auch im Kalender gelöscht
             anzahl["messwerte"] = self.ausfuehren("DELETE FROM gesundheit WHERE person_id = ?", pers)
             anzahl["dokumente"] = self.ausfuehren("DELETE FROM unterlagen WHERE person_id = ?", pers)

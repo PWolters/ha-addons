@@ -287,6 +287,24 @@
       <div class="info" style="margin-bottom:10px">Bestand und Reichweite. Medikamente anlegen und ändern unter <a href="#" onclick="zeige('einstellungen', 'medikamente'); return false">Einstellen → Medikamente</a>.</div>
       <div id="medListe"></div>
     </div>
+    <div class="karte" id="reisenKarte">
+      <h2>🧳 Mein Urlaub</h2>
+      <div class="info">Trag hier ein, wann du weg bist. Die App fordert die Rezepte dann so rechtzeitig an, dass der Vorrat bis zur Rückkehr reicht, warnt bei der Vorratsmeldung mit und sagt dir, wie viel du einpacken musst.</div>
+      <div id="reisenListe" style="margin-top:10px"></div>
+      <button class="schreiben" id="rsNeu" style="margin-top:8px">➕ Urlaub eintragen</button>
+      <div id="rsFormular" hidden style="margin-top:10px">
+        <div class="reihe">
+          <label class="feld">Abreise <input type="date" id="rsVon"></label>
+          <label class="feld">Rückkehr <input type="date" id="rsBis"></label>
+        </div>
+        <label class="feld">Ziel (optional) <input type="text" id="rsZiel" maxlength="60" placeholder="z. B. Ostsee"></label>
+        <div class="reihe">
+          <button class="primaer" id="rsSpeichern">Speichern</button>
+          <button id="rsAbbrechen">Abbrechen</button>
+        </div>
+      </div>
+      <div class="meldung" id="rsMeldung"></div>
+    </div>
   </section>
 
   <!-- ================= PLAN ================= -->
@@ -1430,6 +1448,7 @@ async function ladeGesundheitAuswertung() {
 let medDaten = [];
 async function ladeMedikamente() {
   await ladeAerzte();
+  ladeReisen();
   const j = await api("GET", "api/medikamente");
   medDaten = j.medikamente;
   const el = $("medListe");
@@ -1604,6 +1623,56 @@ async function neuesMedikamentHinweis(mid, name) {
 
 // ---------------- Ärzte & Rezepte ----------------
 let aerzteDaten = [], rezeptFuer = null, zonenDaten = [], personGesetzt = true, dauerAnzahl = 0, apoWerte = {};
+// ---------------- Eigener Urlaub ----------------
+let reisenDaten = [], reiseBearbeitet = null;
+async function ladeReisen() {
+  const j = await api("GET", "api/reisen");
+  reisenDaten = j.reisen;
+  const el = $("reisenListe");
+  el.innerHTML = reisenDaten.length ? reisenDaten.map(r => {
+    const wann = r.laeuft ? "läuft gerade" : r.noch_tage === 0 ? "ab heute" : r.noch_tage === 1 ? "ab morgen"
+      : `in ${r.noch_tage} Tagen`;
+    const fehlt = (r.medikamente || []).filter(m => !m.reicht);
+    const status = r.fern ? `<div class="info">Ob der Vorrat reicht, prüft die App ab ${datumKurz(r.pruefung_ab)} – bis dahin kommt ohnehin noch Nachschub.</div>`
+      : !r.medikamente.length ? ""
+      : fehlt.length ? `<div class="info" style="color:#c62828"><b>⚠️ Reicht nicht bis zur Rückkehr (inkl. ${j.reserve} Tage Reserve):</b><br>${fehlt.map(m =>
+          `${esc(m.name)} – es fehlen ${zahl(m.fehlt)} ${plural(m.einheit, m.fehlt)}${m.leer_am ? `, reicht bis ${datumKurz(m.leer_am)}` : ""}${m.angefordert_am ? ` · 📧 angefordert am ${datumKurz(m.angefordert_am)}` : ""}`).join("<br>")}</div>`
+      : `<div class="info" style="color:#2e7d32">✅ Der Vorrat reicht bis zur Rückkehr (inkl. ${j.reserve} Tage Reserve).</div>`;
+    const packen = (r.medikamente || []).length ? `<div class="info" style="margin-top:4px"><b>Einpacken:</b> ${r.medikamente.map(m =>
+        `${esc(m.name)}: ${zahl(m.mitnehmen)} ${plural(m.einheit, m.mitnehmen)}`).join(" · ")}</div>` : "";
+    return `<div class="gruppe">
+      <div class="kopf"><b>🧳 ${r.ziel ? esc(r.ziel) + " · " : ""}${datumKurz(r.von)} – ${datumKurz(r.bis)}</b><span class="abzeichen">${r.tage} Tag${r.tage === 1 ? "" : "e"}</span></div>
+      ${wann ? `<div class="info">${wann}</div>` : ""}${status}${packen}
+      <div class="reihe" style="margin-top:8px">
+        <button class="klein schreiben" data-rsbearbeiten="${r.id}">✏️ Ändern</button>
+        <button class="klein gefahr schreiben" data-rsloeschen="${r.id}">🗑 Löschen</button>
+      </div></div>`;
+  }).join("") : `<div class="leer">Kein Urlaub eingetragen.</div>`;
+  el.querySelectorAll("[data-rsbearbeiten]").forEach(b => b.onclick = () => reiseFormular(reisenDaten.find(r => r.id == b.dataset.rsbearbeiten)));
+  el.querySelectorAll("[data-rsloeschen]").forEach(b => b.onclick = async () => {
+    const r = reisenDaten.find(x => x.id == b.dataset.rsloeschen);
+    if (!await bestaetigen(`Urlaub ${datumKurz(r.von)} – ${datumKurz(r.bis)} löschen?`, "Löschen", true)) return;
+    await api("DELETE", `api/reisen/${r.id}`); ladeReisen();
+  });
+}
+function reiseFormular(r) {
+  reiseBearbeitet = r ? r.id : null;
+  $("rsVon").value = r ? r.von : ""; $("rsBis").value = r ? r.bis : ""; $("rsZiel").value = r ? r.ziel : "";
+  $("rsFormular").hidden = false; $("rsNeu").hidden = true;
+  $("rsVon").focus();
+}
+$("rsNeu").onclick = () => reiseFormular(null);
+$("rsAbbrechen").onclick = () => { $("rsFormular").hidden = true; $("rsNeu").hidden = false; };
+$("rsVon").onchange = () => { if (!$("rsBis").value || $("rsBis").value < $("rsVon").value) $("rsBis").value = $("rsVon").value; };
+$("rsSpeichern").onclick = async () => {
+  try {
+    const daten = {von: $("rsVon").value, bis: $("rsBis").value, ziel: $("rsZiel").value};
+    await api(reiseBearbeitet ? "PUT" : "POST", reiseBearbeitet ? `api/reisen/${reiseBearbeitet}` : "api/reisen", daten);
+    $("rsFormular").hidden = true; $("rsNeu").hidden = false;
+    melden("rsMeldung", "Gespeichert"); ladeReisen();
+  } catch (e) { melden("rsMeldung", e.message, true); }
+};
+
 function datumKurz(t) { return t ? `${t.slice(8, 10)}.${t.slice(5, 7)}.${t.slice(0, 4)}` : ""; }
 async function ladeAerzte() {
   const j = await api("GET", "api/aerzte");

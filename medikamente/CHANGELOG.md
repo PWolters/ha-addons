@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.40.0
+
+- **🧳 Mein Urlaub** (Reiter Vorrat): eigenen Urlaub eintragen (Abreise, Rückkehr, Ziel).
+  - Beginnt er innerhalb der Rezept-Vorlauftage, fordert die App alles an, was nicht bis zur Rückkehr plus 2 Tage Reserve reicht. Die Mail nennt den Urlaub als Grund (du/Sie, auch an die Vertretung).
+  - Die Vorratsmeldung nennt zusätzlich Medikamente, die nicht bis zum Urlaubsende reichen.
+  - Ab 30 Tagen vor der Abreise zeigt die Karte, was fehlt. Zu jedem Urlaub steht, wie viel eingepackt werden muss.
+
 ## 1.39.0
 
 - **Arzttermine im Kalender (CalDAV)** – z. B. **Tobit David**, Nextcloud oder iCloud. Unter Einstellen → Allgemein → 📅 Kalender Server, Benutzer und Passwort eintragen, **Kalender suchen**, auswählen, speichern.

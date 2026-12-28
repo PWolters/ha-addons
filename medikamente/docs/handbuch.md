@@ -484,6 +484,35 @@ angefordert ist. Arzt, PZN und die übrigen Stammdaten stehen unter
 Wird ein Medikament knapp, kommt morgens (Uhrzeit unter **Einstellen →
 Vorrat, Rezepte, Termine & Tagebuch**) die Mitteilung **📦 Medikamente nachbestellen**.
 
+### 7.4 Mein Urlaub
+
+<img src="bilder/vorrat_urlaub.png" width="320" align="right" alt="Mein Urlaub">
+
+Damit im Urlaub nichts ausgeht, trägst du ihn unter **Vorrat → 🧳 Mein
+Urlaub** ein: **➕ Urlaub eintragen**, Abreise, Rückkehr und – wenn du magst –
+das Ziel. Danach:
+
+- **Rezepte:** Beginnt der Urlaub innerhalb der Vorlauf-Tage
+  ([8.2](#82-automatisch-anfordern), Standard 10), fordert die App schon jetzt
+  alles an, was nicht bis zur Rückkehr plus 2 Tage Reserve reicht. In der
+  Mail steht, warum: „da ich vom … bis … im Urlaub bin, bitte ich schon jetzt
+  um ein neues Rezept …“ (per du oder Sie, wie beim Arzt eingestellt). Ist
+  gleichzeitig die Praxis zu, geht die Anforderung wie gewohnt an die
+  Vertretung, mit dem Hinweis auf deinen Urlaub.
+- **Vorratsmeldung:** Die morgendliche Meldung **📦 Medikamente
+  nachbestellen** nennt auch Medikamente, die zwar noch länger als die
+  Warngrenze, aber nicht bis zum Urlaubsende reichen.
+- **Prüfung:** Ab 30 Tagen vor der Abreise zeigt die Karte, welches
+  Medikament nicht reicht und wie viel fehlt – oder ✅, wenn alles passt.
+  Bei Urlauben, die weiter weg sind, steht, ab wann geprüft wird.
+- **Einpacken:** Für jeden Urlaub steht, wie viel du mitnehmen musst – der
+  Bedarf der Urlaubstage laut Plan plus 2 Tage Reserve, aufgerundet.
+
+Medikamente ohne Arzt im Ärzte-Stamm werden geprüft und gemeldet, aber
+natürlich nicht angefordert.
+
+<br clear="right">
+
 ---
 
 ## 8. Ärzte und Rezepte

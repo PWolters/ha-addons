@@ -5,6 +5,7 @@ für mehrere Personen, jede mit eigenen Einstellungen.
 """
 
 import asyncio
+import math
 import json
 import logging
 import os
@@ -123,6 +124,7 @@ BEREICHE = {
     "termin_vorher_minuten": (0, 1440), "ausschlafen_minuten": (15, 180),
     "kalender_alarm": (0, 2880),
 }
+REISE_RESERVE = 2   # Tage Reserve beim eigenen Urlaub (Verspätung, verlorene Tablette)
 KALENDER_FELDER = ("kalender_aktiv", "kalender_url", "kalender_benutzer", "kalender_passwort",
                    "kalender_ssl", "kalender_alarm")
 class VersetzterPlan:
@@ -1531,8 +1533,11 @@ class Dienst:
         schluessel = f"p{p['id']}_vorrat_{jetzt.date().isoformat()}"
         if jetzt.strftime("%H:%M") < uhrzeit or self.db.schon_gesendet(schluessel):
             return
+        reise = self.reise_lage(p["id"], jetzt.date(), max(grenze, int(p["rezept_vorlauf_tage"] or 10)))
+        noetig = grenze if not reise["modus"] else max(grenze, reise["extra"] + REISE_RESERVE)
         knapp = [v for v in self.vorrat_uebersicht(p["id"])
-                 if v["reichweite"] is not None and v["reichweite"] <= grenze]
+                 if v["reichweite"] is not None
+                 and (v["reichweite"] <= grenze or (reise["modus"] and v["reichweite"] < noetig))]
         self.db.als_gesendet(schluessel, self.text(jetzt))
         # Nur innerhalb einer Stunde nach der Uhrzeit melden (nicht nach Neustart am Abend)
         if not knapp or jetzt.strftime("%H:%M") > _plus_stunde(uhrzeit):
@@ -1540,6 +1545,9 @@ class Dienst:
         zeilen = [f"{v['name']} {v['staerke']}".strip()
                   + f": noch {zahl(v['vorrat'])} {einheit_plural(v['einheit'], v['vorrat'])}"
                   f" (≈ {int(v['reichweite'])} Tage)" for v in knapp]
+        if reise["modus"] and any(v["reichweite"] > grenze for v in knapp):
+            zeilen.append(f"🧳 Muss bis zum Urlaubsende am {self._datum(reise['bis'])} reichen"
+                          f" (+{REISE_RESERVE} Tage Reserve)")
         await self.push(p["benachrichtigen"], "📦 Medikamente nachbestellen",
                         "\n".join(zeilen), f"medi_vorrat_{p['id']}", zeitkritisch=False)
         await self.ha.event_ausloesen("medikamente_vorrat_niedrig", {
@@ -1564,6 +1572,48 @@ class Dienst:
             if heute < von and (von - heute).days <= vorab_tage:
                 return {"modus": "vorab", "von": u["von"], "bis": u["bis"], "extra": (bis - heute).days + 1}
         return {"modus": None, "extra": 0}
+
+    def reise_lage(self, pers, heute, vorab_tage):
+        """Eigener Urlaub aus Sicht von heute: beginnt er innerhalb von vorab_tage (oder läuft er
+        schon), muss der Vorrat bis zum Ende reichen – extra = Tage bis zur Rückkehr."""
+        for r in self.db.reisen(pers, heute.isoformat()):
+            von = datetime.strptime(r["von"], "%Y-%m-%d").date()
+            bis = datetime.strptime(r["bis"], "%Y-%m-%d").date()
+            if von <= heute <= bis or (von - heute).days <= vorab_tage:
+                return {"modus": "unterwegs" if von <= heute else "vorab", "von": r["von"], "bis": r["bis"],
+                        "ziel": r["ziel"], "extra": (bis - heute).days + 1}
+        return {"modus": None, "extra": 0}
+
+    def reisen_check(self, pers, tage=30):
+        """Kommende Urlaube mit Prüfung je Medikament: reicht der Vorrat bis zur Rückkehr,
+        wie viel fehlt, wie viel mitnehmen (Bedarf der Reisetage plus REISE_RESERVE Tage).
+        Geprüft wird erst ab „tage“ vor der Abreise – vorher kommt ohnehin noch Nachschub."""
+        heute = self.jetzt().date()
+        vorrat = [v for v in self.vorrat_uebersicht(pers) if v["pro_tag"] > 0]
+        ergebnis = []
+        for r in self.db.reisen(pers, heute.isoformat()):
+            von = datetime.strptime(r["von"], "%Y-%m-%d").date()
+            bis = datetime.strptime(r["bis"], "%Y-%m-%d").date()
+            fern = (von - heute).days > tage
+            meds = []
+            for v in vorrat:
+                ab = max(von, heute)
+                mitnehmen = math.ceil(v["pro_tag"] * ((bis - ab).days + 1 + REISE_RESERVE) - 1e-9)
+                eintrag = {"id": v["id"], "name": f"{v['name']} {v['staerke'] or ''}".strip(),
+                           "einheit": v["einheit"], "mitnehmen": mitnehmen, "pro_tag": v["pro_tag"],
+                           "leer_am": v["leer_am"], "angefordert_am": v.get("angefordert_am"),
+                           "arzt_id": v.get("arzt_id"), "reicht": True, "fehlt": 0}
+                if v["vorrat"] is not None and not fern:
+                    bedarf = v["pro_tag"] * ((bis - heute).days + 1 + REISE_RESERVE)
+                    if float(v["vorrat"]) < bedarf - 1e-9:
+                        eintrag["reicht"] = False
+                        eintrag["fehlt"] = math.ceil(bedarf - float(v["vorrat"]) - 1e-9)
+                meds.append(eintrag)
+            ergebnis.append({**r, "tage": (bis - von).days + 1, "laeuft": von <= heute, "fern": fern,
+                             "pruefung_ab": (von - timedelta(days=tage)).isoformat(),
+                             "noch_tage": (von - heute).days, "medikamente": meds,
+                             "alles_ok": all(m["reicht"] for m in meds)})
+        return ergebnis
 
     @staticmethod
     def quartal(datum):
@@ -2058,12 +2108,14 @@ class Dienst:
         ab, vorlauf = int(p["rezept_ab_tage"] or 7), int(p["rezept_vorlauf_tage"] or 10)
         heute = self.jetzt().date()
         urlaub = {a["id"]: self.urlaub_lage(a, heute, vorlauf) for a in self.db.aerzte(pers)}
-        lage = {a["id"]: {"ausloeser": [], "faellig": [], "urlaub": urlaub[a["id"]],
+        reise = self.reise_lage(pers, heute, vorlauf)
+        lage = {a["id"]: {"ausloeser": [], "faellig": [], "urlaub": urlaub[a["id"]], "reise": reise,
                           "karte": self.karte_lage(a, heute)} for a in self.db.aerzte(pers)}
         for v in self.vorrat_uebersicht(pers):
             if v["vorrat"] is None:
                 continue
-            extra = urlaub.get(v.get("arzt_id"), {"extra": 0})["extra"]
+            extra = max(urlaub.get(v.get("arzt_id"), {"extra": 0})["extra"],
+                        reise["extra"] + (REISE_RESERVE if reise["modus"] else 0))
             reicht = v["reichweite"]
             unter = ((v.get("mindestbestand") is not None and v["vorrat"] <= v["mindestbestand"])
                      or (reicht is not None and reicht <= ab + extra))
@@ -2109,9 +2161,11 @@ class Dienst:
                 + (f"\ngeb. {geb}" if geb else "")
                 + (f"\n{p['eigene_email']}" if p.get("eigene_email") else ""))
 
-    def rezept_mail(self, p, arzt, meds, urlaub=None):
-        """Betreff und Text der Rezeptanforderung (urlaub: Ergebnis von urlaub_lage)."""
+    def rezept_mail(self, p, arzt, meds, urlaub=None, reise=None):
+        """Betreff und Text der Rezeptanforderung (urlaub: Ergebnis von urlaub_lage,
+        reise: eigener Urlaub aus reise_lage)."""
         urlaub = urlaub or {"modus": None}
+        reise = reise or {"modus": None}
         pzn = self.db.pzn_je_medikament(p["id"])
         name, geb = self._name_geb(p)
         betreff = f"Rezeptanforderung – {name}" + (f", geb. {geb}" if geb else "")
@@ -2147,6 +2201,18 @@ class Dienst:
                 einleitung = (f"da {'deine' if du else 'Ihre'} Praxis vom {self._datum(urlaub['von'])} bis "
                               f"{self._datum(urlaub['bis'])} geschlossen ist, bitte ich schon jetzt um ein neues "
                               "Rezept, damit der Vorrat über diese Zeit reicht – für folgende Medikamente:\n\n")
+            elif reise["modus"]:
+                einleitung = ((f"da ich bis {self._datum(reise['bis'])} im Urlaub bin" if reise["modus"] == "unterwegs"
+                               else f"da ich vom {self._datum(reise['von'])} bis {self._datum(reise['bis'])} "
+                                    "im Urlaub bin")
+                              + (", bitte ich dich" if du else ", bitte ich Sie")
+                              + " schon jetzt um ein neues Rezept, damit mein Vorrat bis zur Rückkehr reicht"
+                              " – für folgende Medikamente:\n\n")
+        if urlaub["modus"] == "im_urlaub" and reise["modus"]:
+            einleitung = einleitung.replace("Bitte stellen Sie mir",
+                                            ("Ich bin bis " if reise["modus"] == "unterwegs" else
+                                             f"Ich bin vom {self._datum(reise['von'])} bis ")
+                                            + f"{self._datum(reise['bis'])} selbst im Urlaub. Bitte stellen Sie mir")
         du = urlaub["modus"] != "im_urlaub" and bool(arzt.get("duzen"))
         text = (f"{anrede}\n\n" + einleitung
                 + "\n".join(zeilen) + "\n\n"
@@ -2252,7 +2318,7 @@ class Dienst:
             meds = l["faellig"] or [v for v in alle if v.get("arzt_id") == arzt["id"]]
             if not meds:
                 continue
-            betreff, text = self.rezept_mail(p, arzt, meds, l["urlaub"])
+            betreff, text = self.rezept_mail(p, arzt, meds, l["urlaub"], l.get("reise"))
             ziel = ((arzt.get("vertretung_email") or "niemanden – Arzt im Urlaub, keine Vertretungs-E-Mail; es käme "
                      "eine Push-Nachricht zum Anrufen") if l["urlaub"]["modus"] == "im_urlaub"
                     else (arzt["email"] or "– keine E-Mail, es käme eine Push-Nachricht zum Anrufen –"))
@@ -2281,7 +2347,7 @@ class Dienst:
             meds = [alle[int(i)] for i in mids if int(i) in alle]
         if not meds:
             raise ValueError("Keine Medikamente ausgewählt")
-        betreff, text = self.rezept_mail(p, arzt, meds, urlaub)
+        betreff, text = self.rezept_mail(p, arzt, meds, urlaub, lage.get("reise"))
         empfaenger = arzt["email"].strip()
         hinweis = ""
         if urlaub["modus"] == "im_urlaub":
