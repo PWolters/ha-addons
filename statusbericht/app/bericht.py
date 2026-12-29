@@ -5,8 +5,10 @@ Reine Funktionen ohne Home-Assistant-Abhängigkeit:
 Zeitabschnitte aus der History berechnen, Top-Orte ermitteln, PDF zeichnen.
 """
 
+import math
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+from urllib.parse import quote
 
 import schriften  # noqa: F401  – bettet die Schrift ein, vor allen reportlab-Ausgaben
 from reportlab.lib import colors
@@ -40,6 +42,9 @@ PALETTE = ["#1565c0", "#ef6c00", "#6a1b9a", "#00838f", "#c62828",
 
 # Diese Zustände zählen nicht als "Ort" für die Top-3-Liste
 NICHT_IN_TOP = {"Unterwegs", "Unbekannt"}
+
+# Farbe für anklickbare Ortsnamen (Google-Maps-Links)
+LINKFARBE = "#1565c0"
 
 
 # --------------------------------------------------------------------------
@@ -155,6 +160,108 @@ def dauer_text(sekunden):
     return f"{h} Std. {m:02d} Min."
 
 
+# --------------------------------------------------------------------------
+# Google-Maps-Links
+# --------------------------------------------------------------------------
+
+MAPS_SUCHE = "https://www.google.com/maps/search/?api=1&query="
+MAPS_ROUTE = "https://www.google.com/maps/dir/?api=1"
+MAX_WEGPUNKTE = 8                 # Google Maps erlaubt nur wenige Zwischenziele
+MAX_GENAUIGKEIT_M = 500           # ungenauere GPS-Punkte werden ignoriert
+ZIEL_SPAETESTENS = timedelta(hours=6)
+
+
+def punkte_aus_historie(zustaende):
+    """GPS-Punkte [(zeit_utc, lat, lon), ...] aus der History einer person-Entität."""
+    punkte = []
+    for z in zustaende:
+        attr = z.get("attributes") or {}
+        lat, lon = attr.get("latitude"), attr.get("longitude")
+        if lat is None or lon is None:
+            continue
+        genauigkeit = attr.get("gps_accuracy")
+        try:
+            if genauigkeit is not None and float(genauigkeit) > MAX_GENAUIGKEIT_M:
+                continue
+            punkt = (zeit_lesen(z.get("last_updated") or z.get("last_changed")),
+                     float(lat), float(lon))
+        except (TypeError, ValueError):
+            continue
+        punkte.append(punkt)
+    punkte.sort(key=lambda p: p[0])
+    return punkte
+
+
+def zonen_aus_zustaenden(zustaende):
+    """{Ortsname: (lat, lon)} aller HA-Zonen; zone.home heißt „Zuhause“."""
+    zonen = {}
+    for z in zustaende:
+        eid = z.get("entity_id", "")
+        if not eid.startswith("zone."):
+            continue
+        attr = z.get("attributes") or {}
+        lat, lon = attr.get("latitude"), attr.get("longitude")
+        if lat is None or lon is None:
+            continue
+        name = "Zuhause" if eid == "zone.home" else (attr.get("friendly_name") or eid[5:])
+        zonen[name] = (float(lat), float(lon))
+    return zonen
+
+
+def _abstand_m(a, b):
+    """Ungefährer Abstand zweier (lat, lon) in Metern."""
+    dlat = math.radians(b[0] - a[0])
+    dlon = math.radians(b[1] - a[1]) * math.cos(math.radians((a[0] + b[0]) / 2))
+    return 6371000 * math.hypot(dlat, dlon)
+
+
+def _koord(punkt):
+    return f"{punkt[0]:.6f},{punkt[1]:.6f}"
+
+
+def maps_link(von, bis, name, punkte=(), zonen=None):
+    """
+    Google-Maps-Link für einen Abschnitt:
+    - Zone (Zuhause, Büro …): Kartenpunkt der Zone
+    - sonst (Unterwegs): Route vom letzten Punkt vor dem Aufbruch über die
+      GPS-Punkte unterwegs bis zum Ankunftsort; ohne Bewegung ein Kartenpunkt
+    - keine Daten: None
+    """
+    zonen = zonen or {}
+    if name in zonen:
+        return MAPS_SUCHE + quote(_koord(zonen[name]), safe="")
+    if name == "Unbekannt" or not punkte:
+        return None
+
+    vorher = [p for p in punkte if p[0] < von]          # Aufbruchsort
+    unterwegs = [p for p in punkte if von <= p[0] < bis]
+    danach = [p for p in punkte if bis <= p[0] <= bis + ZIEL_SPAETESTENS]
+    weg = ([vorher[-1]] if vorher else []) + unterwegs + ([danach[0]] if danach else [])
+    orte = [(p[1], p[2]) for p in weg]
+    if not orte:
+        return None
+
+    start, ziel = orte[0], orte[-1]
+    if len(orte) == 1 or max(_abstand_m(start, o) for o in orte) < 150:
+        return MAPS_SUCHE + quote(_koord(start), safe="")
+
+    url = (f"{MAPS_ROUTE}&origin={quote(_koord(start), safe='')}"
+           f"&destination={quote(_koord(ziel), safe='')}")
+    mitte = orte[1:-1]
+    if mitte:
+        if len(mitte) > MAX_WEGPUNKTE:
+            schritt = len(mitte) / MAX_WEGPUNKTE
+            mitte = [mitte[int(i * schritt + schritt / 2)] for i in range(MAX_WEGPUNKTE)]
+        url += "&waypoints=" + quote("|".join(_koord(o) for o in mitte), safe="")
+    return url
+
+
+def _link(person, von, bis, name):
+    """Link für einen Abschnitt einer Person (oder None, wenn ausgeschaltet)."""
+    funktion = person.get("link") if isinstance(person, dict) else None
+    return funktion(von, bis, name) if funktion else None
+
+
 def uhrzeit(dt, tz, tagesende=None):
     """Ortszeit als HH:MM; das Ende des Tages wird als 24:00 angezeigt."""
     if tagesende is not None and dt >= tagesende:
@@ -162,11 +269,12 @@ def uhrzeit(dt, tz, tagesende=None):
     return dt.astimezone(tz).strftime("%H:%M")
 
 
-def ablauf_zeichnen(c, y, segmente, tz, farben, x, tagesende, platz):
+def ablauf_zeichnen(c, y, segmente, tz, farben, x, tagesende, platz, person=None):
     """
     Zeichnet je Abschnitt eine Zeile „07:40 – 08:05  ■ Büro  25 Min.“.
     platz(y, hoehe) prüft den Platz und beginnt bei Bedarf eine neue Seite;
-    es gibt das (ggf. neue) y zurück.
+    es gibt das (ggf. neue) y zurück. Mit Karten-Links der Person ist der
+    Ortsname anklickbar und öffnet Google Maps.
     """
     zeile = 4.8 * mm
     for von, bis, name in segmente:
@@ -176,12 +284,44 @@ def ablauf_zeichnen(c, y, segmente, tz, farben, x, tagesende, platz):
         c.drawString(x, y, f"{uhrzeit(von, tz)} – {uhrzeit(bis, tz, tagesende)}")
         c.setFillColor(colors.HexColor(farben.get(name, "#607d8b")))
         c.rect(x + 28 * mm, y - 0.5, 3 * mm, 3 * mm, stroke=0, fill=1)
-        c.setFillColor(colors.black)
-        c.drawString(x + 33 * mm, y, name[:45])
+        text = name[:45]
+        url = _link(person, von, bis, name)
+        if url:
+            c.setFillColor(colors.HexColor(LINKFARBE))
+            c.drawString(x + 33 * mm, y, text)
+            breite = c.stringWidth(text, "Helvetica", 9.5)
+            c.setStrokeColor(colors.HexColor(LINKFARBE))
+            c.setLineWidth(0.3)
+            c.line(x + 33 * mm, y - 0.8, x + 33 * mm + breite, y - 0.8)
+            c.linkURL(url, (x + 33 * mm, y - 1.2, x + 33 * mm + breite, y + 3.4 * mm),
+                      relative=0, thickness=0)
+        else:
+            c.setFillColor(colors.black)
+            c.drawString(x + 33 * mm, y, text)
         c.setFillColor(colors.HexColor("#616161"))
         c.drawRightString(x + 125 * mm, y, dauer_text((bis - von).total_seconds()))
         y -= zeile
     return y
+
+
+def top_zeile_zeichnen(c, x, y, nummer, name, person):
+    """„1.  Büro“ – der Ortsname ist anklickbar, wenn es eine Zone mit Koordinaten ist."""
+    zonen = person.get("zonen") or {} if isinstance(person, dict) else {}
+    prefix = f"{nummer}.  "
+    c.setFillColor(colors.black)
+    c.drawString(x, y, prefix)
+    xn = x + c.stringWidth(prefix, "Helvetica", 10)
+    if person.get("link") and name in zonen:
+        url = MAPS_SUCHE + quote(_koord(zonen[name]), safe="")
+        breite = c.stringWidth(name, "Helvetica", 10)
+        c.setFillColor(colors.HexColor(LINKFARBE))
+        c.drawString(xn, y, name)
+        c.setStrokeColor(colors.HexColor(LINKFARBE))
+        c.setLineWidth(0.3)
+        c.line(xn, y - 0.8, xn + breite, y - 0.8)
+        c.linkURL(url, (xn, y - 1.2, xn + breite, y + 3.6 * mm), relative=0, thickness=0)
+    else:
+        c.drawString(xn, y, name)
 
 
 def farben_zuordnen(alle_orte, eigene_farben=None):
@@ -281,6 +421,9 @@ def pdf_erzeugen(pfad, tag, tz, personen, farben, erstellt=None, mit_zeiten=True
             farbe = farben.get(name, "#607d8b")
             c.setFillColor(colors.HexColor(farbe))
             c.rect(xa, y, xb - xa, balkenhoehe, stroke=0, fill=1)
+            url = _link(person, von, bis, name)
+            if url and xb - xa > 0.8 * mm:
+                c.linkURL(url, (xa, y, xb, y + balkenhoehe), relative=0, thickness=0)
             if xb - xa > 16 * mm:
                 c.setFillColor(textfarbe_fuer(farbe))
                 c.setFont("Helvetica", 7.5)
@@ -335,9 +478,9 @@ def pdf_erzeugen(pfad, tag, tz, personen, farben, erstellt=None, mit_zeiten=True
         for i, (name, sek) in enumerate(top, start=1):
             c.setFillColor(colors.HexColor(farben.get(name, "#607d8b")))
             c.rect(rand + 6 * mm, y - 0.5, 3 * mm, 3 * mm, stroke=0, fill=1)
-            c.setFillColor(colors.black)
             c.setFont("Helvetica", 10)
-            c.drawString(rand + 11 * mm, y, f"{i}.  {name}")
+            top_zeile_zeichnen(c, rand + 11 * mm, y, i, name, person)
+            c.setFillColor(colors.black)
             c.drawRightString(rand + 95 * mm, y, dauer_text(sek))
             y -= 5.5 * mm
         y -= 3 * mm
@@ -372,6 +515,11 @@ def pdf_erzeugen(pfad, tag, tz, personen, farben, erstellt=None, mit_zeiten=True
         c.setFont("Helvetica-Bold", 13)
         c.setFillColor(colors.black)
         c.drawString(rand, y, "Tagesablauf")
+        if any(p.get("link") for p in personen):
+            c.setFont("Helvetica", 8)
+            c.setFillColor(colors.HexColor("#757575"))
+            c.drawRightString(breite - rand, y,
+                              "Blaue Orte und die Balken oben öffnen Google Maps")
         y -= 8 * mm
         seitenhoehe = hoehe - rand - 12 * mm - unten_grenze
         for person in personen:
@@ -383,7 +531,7 @@ def pdf_erzeugen(pfad, tag, tz, personen, farben, erstellt=None, mit_zeiten=True
             c.drawString(rand, y, person["name"])
             y -= 5.5 * mm
             y = ablauf_zeichnen(c, y, person["segmente"], tz, farben,
-                                rand + 6 * mm, ende, platz)
+                                rand + 6 * mm, ende, platz, person)
             y -= 4 * mm
 
     fuss()
@@ -498,7 +646,7 @@ def pdf_zeitraum_erzeugen(pfad, von, bis, tz, personen, farben, erstellt=None, t
             lx += w
         return y
 
-    def tageszeile(y, tag, segmente):
+    def tageszeile(y, tag, segmente, person=None):
         """Zeichnet einen Tagesbalken mit Oberkante y, gibt neue Oberkante zurück."""
         t_start, t_ende = tagesgrenzen(tag, tz)
         laenge = (t_ende - t_start).total_seconds()
@@ -513,6 +661,9 @@ def pdf_zeitraum_erzeugen(pfad, von, bis, tz, personen, farben, erstellt=None, t
             xb = x0 + balkenbreite * (b - t_start).total_seconds() / laenge
             c.setFillColor(colors.HexColor(farben.get(name, "#607d8b")))
             c.rect(xa, unten, xb - xa, zeilenhoehe, stroke=0, fill=1)
+            url = _link(person, a, b, name)
+            if url and xb - xa > 0.8 * mm:
+                c.linkURL(url, (xa, unten, xb, unten + zeilenhoehe), relative=0, thickness=0)
         c.setStrokeColor(colors.HexColor("#bdbdbd"))
         c.setLineWidth(0.3)
         for h in range(3, 24, 3):
@@ -560,7 +711,7 @@ def pdf_zeitraum_erzeugen(pfad, von, bis, tz, personen, farben, erstellt=None, t
                 c.drawString(rand, y, f"{person['name']} (Fortsetzung)")
                 y -= 5 * mm
                 y = stundenskala(y)
-            y = tageszeile(y, tag, segmente)
+            y = tageszeile(y, tag, segmente, person)
 
         # Längste Aufenthalte im Zeitraum
         top = top_orte(segmente, anzahl=top_anzahl)
@@ -585,9 +736,9 @@ def pdf_zeitraum_erzeugen(pfad, von, bis, tz, personen, farben, erstellt=None, t
         for i, (name, sek) in enumerate(top, start=1):
             c.setFillColor(colors.HexColor(farben.get(name, "#607d8b")))
             c.rect(rand + 6 * mm, y - 0.5, 3 * mm, 3 * mm, stroke=0, fill=1)
-            c.setFillColor(colors.black)
             c.setFont("Helvetica", 10)
-            c.drawString(rand + 11 * mm, y, f"{i}.  {name}")
+            top_zeile_zeichnen(c, rand + 11 * mm, y, i, name, person)
+            c.setFillColor(colors.black)
             c.drawRightString(rand + 95 * mm, y, dauer_text(sek))
             c.setFillColor(colors.HexColor("#616161"))
             c.drawRightString(rand + 125 * mm, y, dauer_text(sek / len(tage)))
@@ -619,7 +770,8 @@ def pdf_zeitraum_erzeugen(pfad, von, bis, tz, personen, farben, erstellt=None, t
                 c.drawString(rand + 2 * mm, y,
                              f"{WOCHENTAGE[tag.weekday()]}, {tag.strftime('%d.%m.%Y')}")
                 y -= 5 * mm
-                y = ablauf_zeichnen(c, y, tages_seg, tz, farben, rand + 6 * mm, t_ende, platz)
+                y = ablauf_zeichnen(c, y, tages_seg, tz, farben, rand + 6 * mm, t_ende, platz,
+                                    person)
                 y -= 2.5 * mm
         person_auf_seite[0] = True
 

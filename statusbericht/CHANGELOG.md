@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.0
+- Neu: Stationen im PDF als Google-Maps-Links – Zonen öffnen den Kartenpunkt, „Unterwegs“ die gefahrene Route (Aufbruch → GPS-Punkte → Ankunft); anklickbar sind die blauen Ortsnamen im Tagesablauf und bei den längsten Aufenthalten sowie die Balken im Zeitstrahl, im Tages- und im Zeitraum-Bericht
+- Option `karten_links` (Standard: an) – ausgeschaltet enthält das PDF keine Koordinaten
+
 ## 1.7.0
 - Neu: Option `ablage_ordner` – Bericht direkt in einen Ordner unter `/share` dieses Home Assistant kopieren (z. B. `paperless/consume` für den Paperless-Eingang), ohne Umweg über SMB und das Samba-Add-on; die Datei wird erst unter `.part` geschrieben und dann umbenannt, damit Paperless keine halbe Datei liest
 - „SMB prüfen“ heißt jetzt „Ablage prüfen“ und prüft je nach Einstellung den lokalen Ordner oder die SMB-Freigabe

@@ -110,18 +110,23 @@ class HomeAssistant:
         except Exception:
             return entity_id
 
-    async def history(self, entity_ids, start, ende):
+    async def history(self, entity_ids, start, ende, mit_positionen=False):
         """
         History für mehrere Entitäten zwischen start und ende (aware datetimes).
         Rückgabe: {entity_id: [zustand, ...]}
         Der Zustand zum Startzeitpunkt ist enthalten.
+        mit_positionen: auch alle Positions-Updates mit Attributen (latitude,
+        longitude) – nötig für die Google-Maps-Links, liefert deutlich mehr Daten.
         """
         pfad = f"/history/period/{quote(start.isoformat(), safe='')}"
         params = {
             "filter_entity_id": ",".join(entity_ids),
             "end_time": ende.isoformat(),
-            "no_attributes": "",
         }
+        if mit_positionen:
+            params["significant_changes_only"] = "0"
+        else:
+            params["no_attributes"] = ""
         daten = await self._get(pfad, params=params)
         ergebnis = {eid: [] for eid in entity_ids}
         for liste in daten or []:

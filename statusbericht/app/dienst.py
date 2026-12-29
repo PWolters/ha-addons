@@ -262,16 +262,30 @@ class Dienst:
         if not personen_ids:
             raise RuntimeError("Keine person-Entitäten gefunden")
 
-        historie = await self.ha.history(personen_ids, start, ende)
+        mit_links = bool(self.optionen.get("karten_links", True))
+        historie = await self.ha.history(personen_ids, start, ende, mit_positionen=mit_links)
+        zonen = {}
+        if mit_links:
+            try:
+                zonen = bericht.zonen_aus_zustaenden(await self.ha.zustaende())
+            except Exception as e:
+                _LOGGER.warning("Zonen nicht lesbar, Links nur für Strecken: %s", e)
         mindestdauer = int(self.optionen.get("mindestdauer_minuten") or 0) * 60
         personen = []
         for eid in personen_ids:
-            personen.append({
+            zustaende = historie.get(eid, [])
+            person = {
                 "name": await self.ha.anzeigename(eid),
                 "segmente": bericht.kurze_aufenthalte_glaetten(
-                    bericht.segmente_berechnen(historie.get(eid, []), start, ende),
+                    bericht.segmente_berechnen(zustaende, start, ende),
                     mindestdauer),
-            })
+            }
+            if mit_links:
+                punkte = bericht.punkte_aus_historie(zustaende)
+                person["zonen"] = zonen
+                person["link"] = (lambda von, bis, name, _p=punkte:
+                                  bericht.maps_link(von, bis, name, _p, zonen))
+            personen.append(person)
 
         eigene = {f["ort"]: f["farbe"] for f in self.optionen.get("farben") or []}
         alle_orte = {s[2] for p in personen for s in p["segmente"]}

@@ -8,6 +8,9 @@ configuration:
   mindestdauer_minuten:
     name: Mindestaufenthalt (Minuten)
     description: Nur Orte mit einer Aufenthaltsdauer von mehr als x Minuten berücksichtigen. Kürzere Stationen werden dem umschließenden Ort zugeschlagen (sonst dem vorherigen). 0 = alle Orte.
+  karten_links:
+    name: Google-Maps-Links
+    description: Orte und Strecken im Bericht anklickbar machen – öffnet Google Maps (Zone bzw. gefahrene Strecke). Achtung, das PDF enthält dann die Koordinaten.
   drucken:
     name: Drucken
     description: Bericht automatisch ausdrucken.

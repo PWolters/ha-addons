@@ -17,6 +17,20 @@ und verschickt sie auf Wunsch per E-Mail.
 Die Namen kommen aus den Anzeigenamen der `person`-Entitäten, die Orte aus
 den Namen eurer Zonen.
 
+### Google-Maps-Links
+
+Im PDF sind die Stationen anklickbar und öffnen Google Maps:
+
+- **Zonen** (Zuhause, Büro …) – der Kartenpunkt der Zone
+- **Unterwegs** – die Route vom Aufbruchsort über die GPS-Punkte unterwegs
+  (höchstens 8 Zwischenpunkte) bis zum Ankunftsort; ohne Bewegung ein Kartenpunkt
+
+Anklickbar sind die blauen Ortsnamen im Tagesablauf und bei den längsten
+Aufenthalten sowie die farbigen Balken im Zeitstrahl. Dafür liest das Add-on
+zusätzlich die Positionsdaten der Personen aus dem Verlauf. Wer das nicht
+möchte – das PDF enthält dann Koordinaten, z. B. beim Mailen –, schaltet
+`karten_links` aus.
+
 ## Zeiträume
 
 In der Weboberfläche lassen sich mit **Von** und **Bis** auch mehrere Tage
@@ -40,6 +54,7 @@ recorder:
 | Option | Bedeutung |
 |---|---|
 | `uhrzeit` | Wann der Bericht für den Vortag erstellt wird, z. B. `05:30` |
+| `karten_links` | Orte und Strecken im Bericht als Google-Maps-Links (Standard: an) |
 | `mindestdauer_minuten` | Kürzere Stationen ausblenden: Zeit geht an den umschließenden Ort, sonst an den vorherigen. `0` = aus |
 | `farben` | Eigene Farben, z. B. `ort: Büro`, `farbe: "#1565c0"` |
 | `drucken` | Automatisch drucken |

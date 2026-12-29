@@ -8,6 +8,9 @@ configuration:
   mindestdauer_minuten:
     name: Minimum stay (minutes)
     description: Only consider places where the stay was longer than x minutes. Shorter stops are added to the surrounding place (otherwise to the previous one). 0 = all places.
+  karten_links:
+    name: Google Maps links
+    description: Make places and trips in the report clickable – opens Google Maps (zone or route travelled). Note that the PDF then contains the coordinates.
   drucken:
     name: Print
   druckmodus:
