@@ -31,6 +31,21 @@ zusätzlich die Positionsdaten der Personen aus dem Verlauf. Wer das nicht
 möchte – das PDF enthält dann Koordinaten, z. B. beim Mailen –, schaltet
 `karten_links` aus.
 
+### Unbekannte Orte als Zonen anlegen
+
+Die Karte **Unbekannte Orte** in der Weboberfläche sucht im Zeitraum von
+„Bericht erstellen“ (und für die dort gewählten Personen) alle Orte, die noch
+keine Zone in Home Assistant sind – z. B. Adressen, die ein Tracker liefert.
+Zu jedem Ort zeigt sie die Aufenthaltsdauer, wer dort war, einen Kartenlink und
+einen Hinweis, wenn er direkt neben einer vorhandenen Zone liegt (dann nicht
+vorausgewählt).
+
+Mit **Als Zonen anlegen** entstehen echte HA-Zonen mit dem gewählten Radius.
+Zur Kennzeichnung heißen sie „Neu: …“ (in der Liste änderbar) und haben das
+Symbol `mdi:map-marker-question`. Umbenennen unter Einstellungen → Bereiche,
+Labels & Zonen → Zonen. Orte, zu denen es schon eine „Neu: …“-Zone gibt,
+werden nicht noch einmal vorgeschlagen.
+
 ## Zeiträume
 
 In der Weboberfläche lassen sich mit **Von** und **Bis** auch mehrere Tage

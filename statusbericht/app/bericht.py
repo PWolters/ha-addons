@@ -263,6 +263,39 @@ def maps_link(von, bis, name, punkte=(), zonen=None):
     return url
 
 
+def unbekannte_orte(segmente, punkte, zonen):
+    """
+    Orte aus den Abschnitten, die keine HA-Zone sind (ohne Unterwegs/Unbekannt).
+    Rückgabe: {name: {"sekunden": Gesamtdauer, "punkte": [(lat, lon), ...]}}
+    """
+    orte = {}
+    for von, bis, name in segmente:
+        if name in NICHT_IN_TOP or name == "Zuhause" or name in zonen:
+            continue
+        eintrag = orte.setdefault(name, {"sekunden": 0.0, "punkte": []})
+        eintrag["sekunden"] += (bis - von).total_seconds()
+        eintrag["punkte"] += [(p[1], p[2]) for p in punkte if von <= p[0] < bis]
+    return orte
+
+
+def mittelpunkt(orte):
+    """Robuster Mittelpunkt (Median) einer Liste von (lat, lon)."""
+    if not orte:
+        return None
+    lats = sorted(o[0] for o in orte)
+    lons = sorted(o[1] for o in orte)
+    mitte = len(orte) // 2
+    return (lats[mitte], lons[mitte])
+
+
+def naechste_zone(punkt, zonen):
+    """(Zonenname, Abstand in m) der nächstgelegenen Zone oder (None, None)."""
+    if not zonen or punkt is None:
+        return None, None
+    name, koord = min(zonen.items(), key=lambda z: _abstand_m(punkt, z[1]))
+    return name, _abstand_m(punkt, koord)
+
+
 def _link(person, von, bis, name):
     """Link für einen Abschnitt einer Person (oder None, wenn ausgeschaltet)."""
     funktion = person.get("link") if isinstance(person, dict) else None

@@ -49,6 +49,12 @@
     font: inherit; font-size: 15px; color: var(--text); background: var(--karte);
     border: 1px solid var(--linie); border-radius: 8px; padding: 8px 10px; }
   .meldung a { color: var(--akzent); }
+  .orte { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  .orte td { padding: 6px 4px; border-top: 1px solid var(--linie); vertical-align: top; font-size: 14px; }
+  .orte input[type=text] { width: 100%; font: inherit; font-size: 14px; padding: 6px 8px;
+    border: 1px solid var(--linie); border-radius: 6px; background: var(--karte); color: var(--text); }
+  .orte .klein a { color: var(--akzent); }
+  .hinweis { color: #ef6c00; }
   .schnell button { padding: 4px 10px; font-size: 13px; border-radius: 14px; }
   .feldname { font-size: 13px; color: var(--leise); margin: 12px 0 6px; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
@@ -99,6 +105,27 @@
       <button class="primaer" id="erstellen">Erstellen</button>
     </div>
     <div class="meldung" id="meldung"></div>
+  </section>
+
+  <section class="karte">
+    <h2>Unbekannte Orte</h2>
+    <div class="info">Orte im Zeitraum von „Bericht erstellen“, die noch keine Zone in Home Assistant sind.
+      Angelegte Zonen heißen „Neu: …“ und haben ein Fragezeichen-Symbol – zum späteren Umbenennen
+      unter Einstellungen → Bereiche, Labels &amp; Zonen → Zonen.</div>
+    <div class="zeile" style="margin-top:10px">
+      <button id="uSuchen">Unbekannte Orte suchen</button>
+    </div>
+    <div id="uListe"></div>
+    <div class="zeile" id="uAktionen" hidden style="margin-top:10px">
+      <label>Radius
+        <select id="uRadius">
+          <option value="50">50 m</option><option value="100" selected>100 m</option>
+          <option value="150">150 m</option><option value="250">250 m</option>
+        </select>
+      </label>
+      <button class="primaer" id="uAnlegen">Als Zonen anlegen</button>
+    </div>
+    <div class="meldung" id="uMeldung"></div>
   </section>
 
   <section class="karte">
@@ -437,6 +464,77 @@ $("smbPruefen").onclick = async () => {
     meldung(el, `SMB-Verbindung in Ordnung: ${i.ziel} (${anzahl} in der Freigabe)`, true);
   } catch (err) {
     meldung(el, "Fehler: " + err.message, false);
+  }
+};
+
+// --- Unbekannte Orte -----------------------------------------------------
+let unbekannt = [];
+
+$("uSuchen").onclick = async () => {
+  const btn = $("uSuchen");
+  btn.disabled = true;
+  $("uListe").innerHTML = "";
+  $("uAktionen").hidden = true;
+  meldung($("uMeldung"), "Suche im Verlauf …");
+  try {
+    const personen = gewaehlte("rPersonen");
+    const e = await api("api/unbekannte_orte", {
+      von: $("von").value, bis: $("bis").value || $("von").value, personen
+    });
+    if (!e.ok) { meldung($("uMeldung"), e.meldung, false); return; }
+    unbekannt = e.orte;
+    if (!unbekannt.length) {
+      meldung($("uMeldung"), "Keine unbekannten Orte im Zeitraum – alles sind schon Zonen.", true);
+      return;
+    }
+    $("uListe").innerHTML = `<table class="orte">` + unbekannt.map((o, i) => {
+      const nah = o.abstand_m !== null && o.abstand_m < 150;
+      const ohnePos = o.latitude === null;
+      return `<tr>
+        <td><input type="checkbox" data-i="${i}" ${nah || ohnePos ? "" : "checked"} ${ohnePos ? "disabled" : ""}></td>
+        <td>
+          <input type="text" data-n="${i}" value="${esc(e.vorsatz + o.name)}">
+          <div class="klein">${esc(o.dauer)} · ${esc(o.personen.join(", "))}
+            ${o.karte ? ` · <a href="${esc(o.karte)}" target="_blank" rel="noopener">Karte</a>` : ""}</div>
+          ${nah ? `<div class="klein hinweis">liegt ${o.abstand_m} m neben der Zone „${esc(o.naechste_zone)}“</div>` : ""}
+          ${ohnePos ? `<div class="klein hinweis">keine GPS-Position bekannt</div>` : ""}
+        </td></tr>`;
+    }).join("") + `</table>`;
+    $("uAktionen").hidden = false;
+    meldung($("uMeldung"), `${unbekannt.length} unbekannte${unbekannt.length === 1 ? "r Ort" : " Orte"} gefunden. Namen kannst du hier schon anpassen.`);
+  } catch (err) {
+    meldung($("uMeldung"), "Fehler: " + err.message, false);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+$("uAnlegen").onclick = async () => {
+  const gewaehlt = [...document.querySelectorAll("#uListe input[type=checkbox]:checked")]
+    .map(b => Number(b.dataset.i));
+  if (!gewaehlt.length) { meldung($("uMeldung"), "Bitte mindestens einen Ort anhaken.", false); return; }
+  const orte = gewaehlt.map(i => ({
+    name: document.querySelector(`#uListe input[data-n="${i}"]`).value,
+    latitude: unbekannt[i].latitude, longitude: unbekannt[i].longitude,
+  }));
+  const btn = $("uAnlegen");
+  btn.disabled = true;
+  meldung($("uMeldung"), "Lege Zonen an …");
+  try {
+    const e = await api("api/zonen_anlegen", {orte, radius: Number($("uRadius").value)});
+    if (!e.ok) { meldung($("uMeldung"), e.meldung, false); return; }
+    const ok = e.ergebnis.filter(r => r.ok).length;
+    const fehler = e.ergebnis.filter(r => !r.ok).map(r => `${r.name}: ${r.meldung}`);
+    const el = $("uMeldung");
+    el.className = "meldung " + (fehler.length ? "fehler" : "ok");
+    el.innerHTML = `${ok} Zone${ok === 1 ? "" : "n"} angelegt.` +
+      (fehler.length ? `<br>${esc(fehler.join(" · "))}` : "") +
+      `<br><a href="/config/zone" target="_top">Zonen in Home Assistant öffnen</a>`;
+    if (ok) { $("uListe").innerHTML = ""; $("uAktionen").hidden = true; }
+  } catch (err) {
+    meldung($("uMeldung"), "Fehler: " + err.message, false);
+  } finally {
+    btn.disabled = false;
   }
 };
 

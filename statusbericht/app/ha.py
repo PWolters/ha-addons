@@ -14,6 +14,7 @@ _LOGGER = logging.getLogger("statusbericht.ha")
 # HA_URL / SUPERVISOR_TOKEN lassen sich zum Testen überschreiben.
 HA_URL = os.environ.get("HA_URL", "http://supervisor/core/api")
 SUPERVISOR_URL = os.environ.get("SUPERVISOR_URL", "http://supervisor")
+HA_WS_URL = os.environ.get("HA_WS_URL", "ws://supervisor/core/websocket")
 
 # s6-overlay entfernt die Umgebungsvariablen des Containers vor dem Start
 # des Programms und legt sie stattdessen als Dateien hier ab.
@@ -135,6 +136,50 @@ class HomeAssistant:
                 if eid in ergebnis:
                     ergebnis[eid] = liste
         return ergebnis
+
+    # --- WebSocket (für Dinge, die die REST-API nicht kann, z. B. Zonen) ---
+
+    async def ws_befehle(self, befehle):
+        """
+        Schickt mehrere WebSocket-Befehle über eine Verbindung und gibt die
+        Ergebnisse in derselben Reihenfolge zurück. Fehler eines Befehls
+        stehen als {"fehler": "..."} in der Liste.
+        """
+        token = self._headers["Authorization"].removeprefix("Bearer ")
+        ergebnisse = []
+        async with self._session.ws_connect(HA_WS_URL, heartbeat=30,
+                                            timeout=aiohttp.ClientWSTimeout(ws_close=10)) as ws:
+            nachricht = await ws.receive_json(timeout=15)
+            if nachricht.get("type") != "auth_required":
+                raise RuntimeError(f"Unerwartete Antwort von Home Assistant: {nachricht}")
+            await ws.send_json({"type": "auth", "access_token": token})
+            nachricht = await ws.receive_json(timeout=15)
+            if nachricht.get("type") != "auth_ok":
+                raise RuntimeError("Anmeldung an der WebSocket-API abgelehnt")
+            for nummer, befehl in enumerate(befehle, start=1):
+                await ws.send_json({"id": nummer, **befehl})
+                while True:
+                    antwort = await ws.receive_json(timeout=30)
+                    if antwort.get("id") == nummer and antwort.get("type") == "result":
+                        break
+                if antwort.get("success"):
+                    ergebnisse.append(antwort.get("result"))
+                else:
+                    fehler = antwort.get("error") or {}
+                    ergebnisse.append({"fehler": fehler.get("message") or str(fehler)})
+        return ergebnisse
+
+    async def zonen_liste(self):
+        """Alle im UI angelegten Zonen (zone/list)."""
+        (ergebnis,) = await self.ws_befehle([{"type": "zone/list"}])
+        if isinstance(ergebnis, dict) and "fehler" in ergebnis:
+            raise RuntimeError(ergebnis["fehler"])
+        return ergebnis or []
+
+    async def zonen_anlegen(self, zonen):
+        """Legt Zonen an. zonen: [{"name", "latitude", "longitude", "radius", "icon"}]"""
+        befehle = [{"type": "zone/create", "passive": False, **z} for z in zonen]
+        return await self.ws_befehle(befehle)
 
     async def event_ausloesen(self, event_typ, daten=None):
         try:

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.0
+- Neu: Karte „Unbekannte Orte“ – findet im gewählten Zeitraum alle Orte ohne HA-Zone (mit Dauer, Personen, Kartenlink, Hinweis auf benachbarte Zonen) und legt sie per Knopf als Zonen an
+- Neue Zonen heißen „Neu: …“ und haben das Symbol `mdi:map-marker-question`, damit sie sich leicht finden und umbenennen lassen; Radius wählbar (50–250 m); bereits angelegte werden nicht erneut vorgeschlagen
+- Zugriff auf die WebSocket-API von Home Assistant (Zonen lassen sich nicht über die REST-API anlegen)
+
 ## 1.8.1
 - Behoben: Leeres Kästchen „☐“ vor Ortsnamen – Zeichen, die die PDF-Schrift nicht kennt (z. B. 📍 vor Zonennamen), werden jetzt weggelassen; gilt auch für Personennamen
 - Behoben: Orte, die keine HA-Zone sind oder deren Zonenname ein Symbol enthält, waren in „Längste Aufenthalte“ nicht verlinkt – sie bekommen jetzt einen Kartenpunkt aus den GPS-Daten des Aufenthalts

@@ -27,6 +27,10 @@ DATEINAME = re.compile(
 
 MAX_TAGE = 366
 
+# Kennzeichnung neu angelegter Zonen – zum späteren Umbenennen leicht zu finden
+ZONEN_VORSATZ = "Neu: "
+ZONEN_SYMBOL = "mdi:map-marker-question"
+
 # Relative Zeiträume für Automationen (werden beim Ausführen berechnet)
 RELATIVE_ZEITRAEUME = {
     "gestern": "Gestern",
@@ -250,9 +254,7 @@ class Dienst:
             "statusbericht_fertig" if ok else "statusbericht_fehler", ergebnis)
         return ergebnis
 
-    async def _pdf_erzeugen(self, von, bis, gewuenscht=None, mit_zeiten=True):
-        start, ende = bericht.zeitraum_grenzen(von, bis, self.tz)
-
+    async def _personen_ids(self, gewuenscht=None):
         vorhanden = await self.ha.personen()
         if gewuenscht:
             personen_ids = [p for p in gewuenscht if p in vorhanden]
@@ -262,11 +264,21 @@ class Dienst:
             personen_ids = [p for p in self.auswahl if p in vorhanden] or vorhanden
         if not personen_ids:
             raise RuntimeError("Keine person-Entitäten gefunden")
+        return personen_ids
 
-        mit_links = bool(self.optionen.get("karten_links", True))
-        historie = await self.ha.history(personen_ids, start, ende, mit_positionen=mit_links)
+    async def _personen_daten(self, von, bis, gewuenscht=None, mit_positionen=True):
+        """
+        Holt Verlauf, Zonen und GPS-Punkte und baut je Person die Abschnitte.
+        Rückgabe: (personen, zonen) – personen enthält zusätzlich „roh“
+        (ungeglättete Abschnitte) und „punkte“ (GPS).
+        """
+        start, ende = bericht.zeitraum_grenzen(von, bis, self.tz)
+        personen_ids = await self._personen_ids(gewuenscht)
+
+        historie = await self.ha.history(personen_ids, start, ende,
+                                         mit_positionen=mit_positionen)
         zonen = {}
-        if mit_links:
+        if mit_positionen:
             try:
                 zonen = bericht.zonen_aus_zustaenden(await self.ha.zustaende())
             except Exception as e:
@@ -275,18 +287,25 @@ class Dienst:
         personen = []
         for eid in personen_ids:
             zustaende = historie.get(eid, [])
+            roh = bericht.segmente_berechnen(zustaende, start, ende)
             person = {
+                "entity_id": eid,
                 "name": schriften.darstellbar(await self.ha.anzeigename(eid)),
-                "segmente": bericht.kurze_aufenthalte_glaetten(
-                    bericht.segmente_berechnen(zustaende, start, ende),
-                    mindestdauer),
+                "segmente": bericht.kurze_aufenthalte_glaetten(roh, mindestdauer),
+                "roh": roh,
+                "punkte": bericht.punkte_aus_historie(zustaende) if mit_positionen else [],
             }
-            if mit_links:
-                punkte = bericht.punkte_aus_historie(zustaende)
-                person["zonen"] = zonen
-                person["link"] = (lambda von, bis, name, _p=punkte:
-                                  bericht.maps_link(von, bis, name, _p, zonen))
             personen.append(person)
+        return personen, zonen
+
+    async def _pdf_erzeugen(self, von, bis, gewuenscht=None, mit_zeiten=True):
+        mit_links = bool(self.optionen.get("karten_links", True))
+        personen, zonen = await self._personen_daten(von, bis, gewuenscht, mit_links)
+        if mit_links:
+            for person in personen:
+                person["zonen"] = zonen
+                person["link"] = (lambda von, bis, name, _p=person["punkte"]:
+                                  bericht.maps_link(von, bis, name, _p, zonen))
 
         eigene = {f["ort"]: f["farbe"] for f in self.optionen.get("farben") or []}
         alle_orte = {s[2] for p in personen for s in p["segmente"]}
@@ -326,6 +345,79 @@ class Dienst:
             text = (f"Hallo,\n\nanbei der Statusbericht für den Zeitraum "
                     f"{bericht.zeitraum_text(von, bis)}.\n\n– Home Assistant")
         return await mail.senden(self.optionen, betreff, text, pfad)
+
+    # --- Unbekannte Orte als Zonen anlegen --------------------------------
+
+    async def unbekannte_orte(self, von, bis, gewuenscht=None):
+        """Orte im Zeitraum ohne HA-Zone, mit Position aus den GPS-Daten."""
+        self.zeitraum_pruefen(von, bis)
+        personen, zonen = await self._personen_daten(von, bis, gewuenscht, True)
+        gesammelt = {}
+        for person in personen:
+            for name, info in bericht.unbekannte_orte(person["roh"], person["punkte"],
+                                                      zonen).items():
+                eintrag = gesammelt.setdefault(name, {"sekunden": 0.0, "punkte": [],
+                                                      "personen": []})
+                eintrag["sekunden"] += info["sekunden"]
+                eintrag["punkte"] += info["punkte"]
+                if person["name"] not in eintrag["personen"]:
+                    eintrag["personen"].append(person["name"])
+
+        ergebnis = []
+        for name, info in gesammelt.items():
+            if ZONEN_VORSATZ + name in zonen:
+                continue              # schon als „Neu: …“ angelegt, noch nicht umbenannt
+            punkt = bericht.mittelpunkt(info["punkte"])
+            zone, abstand = bericht.naechste_zone(punkt, zonen)
+            ergebnis.append({
+                "name": name,
+                "vorschlag": ZONEN_VORSATZ + name,
+                "latitude": round(punkt[0], 6) if punkt else None,
+                "longitude": round(punkt[1], 6) if punkt else None,
+                "dauer": bericht.dauer_text(info["sekunden"]),
+                "sekunden": info["sekunden"],
+                "personen": info["personen"],
+                "naechste_zone": zone,
+                "abstand_m": round(abstand) if abstand is not None else None,
+                "karte": (bericht.MAPS_SUCHE + f"{punkt[0]:.6f}%2C{punkt[1]:.6f}") if punkt else None,
+            })
+        return sorted(ergebnis, key=lambda o: -o["sekunden"])
+
+    async def zonen_anlegen(self, orte, radius=100):
+        """
+        Legt Zonen an. orte: [{"name", "latitude", "longitude"}]. Die Oberfläche
+        schlägt den Namen mit Vorsatz „Neu: “ vor; als Symbol bekommt jede neue
+        Zone einen Fragezeichen-Marker. Vorhandene Zonen gleichen Namens werden
+        übersprungen.
+        """
+        vorhanden = {z.get("name") for z in await self.ha.zonen_liste()}
+        ergebnis, neue = [], []          # neue: (Index im Ergebnis, Zone)
+        for ort in orte:
+            name = str(ort.get("name") or "").strip()
+            if not name:
+                continue
+            try:
+                lat, lon = float(ort["latitude"]), float(ort["longitude"])
+            except (KeyError, TypeError, ValueError):
+                ergebnis.append({"name": name, "ok": False, "meldung": "keine Position"})
+                continue
+            if name in vorhanden:
+                ergebnis.append({"name": name, "ok": False, "meldung": "gibt es schon"})
+                continue
+            vorhanden.add(name)
+            ergebnis.append({"name": name, "ok": False, "meldung": "…"})
+            neue.append((len(ergebnis) - 1, {"name": name, "latitude": lat, "longitude": lon,
+                                             "radius": int(radius), "icon": ZONEN_SYMBOL}))
+        if neue:
+            antworten = await self.ha.zonen_anlegen([z for _, z in neue])
+            for (index, zone), antwort in zip(neue, antworten):
+                if isinstance(antwort, dict) and "fehler" in antwort:
+                    ergebnis[index].update(meldung=antwort["fehler"])
+                else:
+                    _LOGGER.info("Zone angelegt: %s (%.5f, %.5f)", zone["name"],
+                                 zone["latitude"], zone["longitude"])
+                    ergebnis[index].update(ok=True, meldung="angelegt")
+        return ergebnis
 
     async def ablegen(self, datei):
         """Kopiert den Bericht auf die SMB-Freigabe, gibt den Zielpfad zurück."""

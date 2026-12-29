@@ -177,6 +177,33 @@ def app_erstellen(d):
         except Exception as e:
             return web.json_response({"ok": False, "meldung": str(e)})
 
+    @routes.post("/api/unbekannte_orte")
+    async def unbekannte_orte(request):
+        daten = await request.json()
+        von = _tag_aus(daten.get("von"))
+        bis = _tag_aus(daten.get("bis")) if daten.get("bis") else von
+        try:
+            orte = await d.unbekannte_orte(von, bis, daten.get("personen") or None)
+            return web.json_response({"ok": True, "orte": orte,
+                                      "vorsatz": dienst_modul.ZONEN_VORSATZ})
+        except Exception as e:
+            _LOGGER.error("Unbekannte Orte: %s", e)
+            return web.json_response({"ok": False, "meldung": str(e)})
+
+    @routes.post("/api/zonen_anlegen")
+    async def zonen_anlegen(request):
+        daten = await request.json()
+        orte = daten.get("orte")
+        if not isinstance(orte, list) or not orte:
+            return web.json_response({"ok": False, "meldung": "Keine Orte ausgewählt"})
+        try:
+            radius = max(20, min(int(daten.get("radius") or 100), 2000))
+            ergebnis = await d.zonen_anlegen(orte, radius)
+            return web.json_response({"ok": True, "ergebnis": ergebnis})
+        except Exception as e:
+            _LOGGER.error("Zonen anlegen: %s", e)
+            return web.json_response({"ok": False, "meldung": f"Home Assistant lehnt ab: {e}"})
+
     @routes.get("/api/personen")
     async def personen(request):
         try:
