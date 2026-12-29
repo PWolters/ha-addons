@@ -47,3 +47,39 @@ def einbetten():
 
 
 EINGEBETTET = einbetten()
+
+
+# Zeichen, die nur unsichtbar steuern (Emoji-Varianten, Verbinder) – immer entfernen
+_UNSICHTBAR = {0x200B, 0x200C, 0x200D, 0x2060, 0xFE0E, 0xFE0F}
+
+
+def _zeichensatz():
+    try:
+        return set(pdfmetrics.getFont("Helvetica").face.charToGlyph)
+    except Exception:
+        return None          # Standard-Helvetica ohne Einbettung: nur Latin-1
+
+
+_VORHANDEN = _zeichensatz()
+
+
+def darstellbar(text):
+    """
+    Entfernt Zeichen, die die PDF-Schrift nicht darstellen kann (z. B. Emoji
+    wie 📍 vor Zonennamen) – sonst erscheinen sie als leeres Kästchen.
+    Mehrfache Leerzeichen werden zusammengefasst.
+    """
+    if not text:
+        return text
+    ergebnis = []
+    for zeichen in str(text):
+        code = ord(zeichen)
+        if code in _UNSICHTBAR:
+            continue
+        if _VORHANDEN is not None:
+            if code in _VORHANDEN or zeichen in " \t":
+                ergebnis.append(zeichen)
+        elif code < 256:
+            ergebnis.append(zeichen)
+    sauber = " ".join("".join(ergebnis).split())
+    return sauber or "Ort"      # Name bestand nur aus Symbolen

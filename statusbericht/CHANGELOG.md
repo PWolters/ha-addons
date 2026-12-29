@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.1
+- Behoben: Leeres Kästchen „☐“ vor Ortsnamen – Zeichen, die die PDF-Schrift nicht kennt (z. B. 📍 vor Zonennamen), werden jetzt weggelassen; gilt auch für Personennamen
+- Behoben: Orte, die keine HA-Zone sind oder deren Zonenname ein Symbol enthält, waren in „Längste Aufenthalte“ nicht verlinkt – sie bekommen jetzt einen Kartenpunkt aus den GPS-Daten des Aufenthalts
+- Benannte Orte ohne HA-Zone öffnen den Kartenpunkt statt einer Route; Routen nur noch für „Unterwegs“
+
 ## 1.8.0
 - Neu: Stationen im PDF als Google-Maps-Links – Zonen öffnen den Kartenpunkt, „Unterwegs“ die gefahrene Route (Aufbruch → GPS-Punkte → Ankunft); anklickbar sind die blauen Ortsnamen im Tagesablauf und bei den längsten Aufenthalten sowie die Balken im Zeitstrahl, im Tages- und im Zeitraum-Bericht
 - Option `karten_links` (Standard: an) – ausgeschaltet enthält das PDF keine Koordinaten

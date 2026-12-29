@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import bericht
+import schriften
 import drucken
 import mail
 import smb
@@ -275,7 +276,7 @@ class Dienst:
         for eid in personen_ids:
             zustaende = historie.get(eid, [])
             person = {
-                "name": await self.ha.anzeigename(eid),
+                "name": schriften.darstellbar(await self.ha.anzeigename(eid)),
                 "segmente": bericht.kurze_aufenthalte_glaetten(
                     bericht.segmente_berechnen(zustaende, start, ende),
                     mindestdauer),

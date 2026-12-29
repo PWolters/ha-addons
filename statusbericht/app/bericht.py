@@ -10,7 +10,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
-import schriften  # noqa: F401  – bettet die Schrift ein, vor allen reportlab-Ausgaben
+import schriften  # bettet die Schrift ein, vor allen reportlab-Ausgaben
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
@@ -72,7 +72,8 @@ def zeit_lesen(wert):
 
 
 def ortsname(zustand):
-    return ZUSTAND_NAMEN.get(zustand, zustand)
+    """Anzeigename eines Zustands, ohne Zeichen, die die PDF-Schrift nicht kennt."""
+    return schriften.darstellbar(ZUSTAND_NAMEN.get(zustand, zustand))
 
 
 def segmente_berechnen(zustaende, start, ende):
@@ -203,7 +204,7 @@ def zonen_aus_zustaenden(zustaende):
         lat, lon = attr.get("latitude"), attr.get("longitude")
         if lat is None or lon is None:
             continue
-        name = "Zuhause" if eid == "zone.home" else (attr.get("friendly_name") or eid[5:])
+        name = "Zuhause" if eid == "zone.home" else ortsname(attr.get("friendly_name") or eid[5:])
         zonen[name] = (float(lat), float(lon))
     return zonen
 
@@ -223,7 +224,8 @@ def maps_link(von, bis, name, punkte=(), zonen=None):
     """
     Google-Maps-Link für einen Abschnitt:
     - Zone (Zuhause, Büro …): Kartenpunkt der Zone
-    - sonst (Unterwegs): Route vom letzten Punkt vor dem Aufbruch über die
+    - anderer benannter Ort (keine HA-Zone): Kartenpunkt aus den GPS-Daten dort
+    - Unterwegs: Route vom letzten Punkt vor dem Aufbruch über die
       GPS-Punkte unterwegs bis zum Ankunftsort; ohne Bewegung ein Kartenpunkt
     - keine Daten: None
     """
@@ -232,6 +234,11 @@ def maps_link(von, bis, name, punkte=(), zonen=None):
         return MAPS_SUCHE + quote(_koord(zonen[name]), safe="")
     if name == "Unbekannt" or not punkte:
         return None
+
+    if name != "Unterwegs":
+        # benannter Ort ohne HA-Zone: Kartenpunkt am Ort des Aufenthalts
+        dort = [p for p in punkte if von <= p[0] < bis] or [p for p in punkte if p[0] < von][-1:]
+        return MAPS_SUCHE + quote(_koord((dort[0][1], dort[0][2])), safe="") if dort else None
 
     vorher = [p for p in punkte if p[0] < von]          # Aufbruchsort
     unterwegs = [p for p in punkte if von <= p[0] < bis]
@@ -311,8 +318,17 @@ def top_zeile_zeichnen(c, x, y, nummer, name, person):
     c.setFillColor(colors.black)
     c.drawString(x, y, prefix)
     xn = x + c.stringWidth(prefix, "Helvetica", 10)
-    if person.get("link") and name in zonen:
-        url = MAPS_SUCHE + quote(_koord(zonen[name]), safe="")
+    url = None
+    if person.get("link"):
+        if name in zonen:
+            url = MAPS_SUCHE + quote(_koord(zonen[name]), safe="")
+        else:
+            # keine HA-Zone: Kartenpunkt aus den GPS-Daten des längsten Aufenthalts dort
+            abschnitte = [s for s in person.get("segmente", []) if s[2] == name]
+            if abschnitte:
+                von, bis, _ = max(abschnitte, key=lambda s: s[1] - s[0])
+                url = _link(person, von, bis, name)
+    if url:
         breite = c.stringWidth(name, "Helvetica", 10)
         c.setFillColor(colors.HexColor(LINKFARBE))
         c.drawString(xn, y, name)
