@@ -39,6 +39,7 @@ def optionen_laden():
 #   input: {"aktion": "ausgelassen", "person": "Peter", "geplant": "2026-11-28T08:00"}
 #   input: {"aktion": "gegessen", "person": "Peter"}   (außerplanmäßig gegessen; optional "zeit")
 #   input: {"aktion": "tagebuch", "person": "Peter", "zustand": "off", "notiz": "Treppe schwer"}
+#   input: {"aktion": "tagebuch", "person": "Peter", "zustand": "sturz", "umstand": "umdrehen", "verletzung": "leicht"}
 #          zustand: on | off | dyskinesie | eingeschlafen | aufgewacht
 # --------------------------------------------------------------------------
 
@@ -69,7 +70,8 @@ async def befehl_ausfuehren(d, befehl):
             await d.gegessen(pers, befehl.get("zeit") or None, quelle)
         elif aktion == "tagebuch":
             await d.tagebuch(pers, str(befehl.get("zustand", "")).lower(),
-                             str(befehl.get("notiz") or ""), quelle)
+                             str(befehl.get("notiz") or ""), quelle, zeit=befehl.get("zeit") or None,
+                             umstand=str(befehl.get("umstand") or ""), verletzung=str(befehl.get("verletzung") or ""))
         else:
             _LOGGER.warning("Unbekannte Aktion: %s", aktion)
     except Exception as e:

@@ -216,6 +216,7 @@ Je Person (`<person>` = Profilname in Kleinbuchstaben, z. B. `erika`):
 | `sensor.medikamente_<person>_heute` | heute genommen, Attribute `geplant`, `ausgelassen`, `verpasst` |
 | `sensor.medikament_<person>_<medikament>_vorrat` | Vorrat je Medikament, Attribute `reichweite_tage`, `leer_am` |
 | `sensor.medikamente_<person>_beweglichkeit` | letzter Tagebuch-Zustand (`on`, `off`, `dyskinesie`, `schlaf`) |
+| `sensor.medikamente_<person>_stuerze` | Stürze der letzten 30 Tage, Attribute `letzter`, `letzter_umstand`, `letzte_verletzung` |
 
 Die Sensoren werden vom Add-on gesetzt und nach einem Neustart von Home
 Assistant nach spätestens 5 Minuten wiederhergestellt.
@@ -224,7 +225,8 @@ Assistant nach spätestens 5 Minuten wiederhergestellt.
 
 `medikamente_erinnerung` (mit `stufe`), `medikamente_genommen`,
 `medikamente_ausgelassen`, `medikamente_verpasst`,
-`medikamente_vorrat_niedrig`, `medikamente_tagebuch`, `medikamente_schlaf`,
+`medikamente_vorrat_niedrig`, `medikamente_tagebuch` (bei Stürzen mit `zustand: sturz`,
+`umstand`, `verletzung`, `verletzung_kurz`), `medikamente_schlaf`,
 `medikamente_gegessen` (mit `zeit` und `verschoben`), `medikamente_zeit_korrigiert`,
 `medikamente_arzttermin` (mit `art` vorabend/vorher, `beginn`, `arzt`, `ort`) –
 jeweils mit `person`. Beispiel: bei Stufe 3 zusätzlich das Licht blinken

@@ -69,8 +69,10 @@ CREATE INDEX IF NOT EXISTS einnahmen_status ON einnahmen (status);
 CREATE TABLE IF NOT EXISTS tagebuch (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     zeit TEXT NOT NULL,
-    zustand TEXT NOT NULL,             -- on | off | dyskinesie | notiz (Schlaf: Tabelle schlaf)
-    notiz TEXT NOT NULL DEFAULT ''
+    zustand TEXT NOT NULL,             -- on | off | dyskinesie | notiz | sturz (Schlaf: Tabelle schlaf)
+    notiz TEXT NOT NULL DEFAULT '',
+    umstand TEXT NOT NULL DEFAULT '',    -- nur bei Sturz: STURZ_UMSTAENDE
+    verletzung TEXT NOT NULL DEFAULT ''  -- nur bei Sturz: STURZ_VERLETZUNG
 );
 
 CREATE INDEX IF NOT EXISTS tagebuch_zeit ON tagebuch (zeit);
@@ -236,6 +238,25 @@ ZUSTAENDE = {
     "off": "OFF – unbeweglich",
     "dyskinesie": "ON mit Überbewegungen",
 }
+# Ereignisse im Tagebuch, die keinen Zustand beschreiben (zählen nicht für ON/OFF-Zeiten)
+EREIGNISSE = {"sturz": "Sturz"}
+STURZ_UMSTAENDE = {
+    "gehen": "beim Gehen",
+    "aufstehen": "beim Aufstehen / Hinsetzen",
+    "umdrehen": "beim Umdrehen",
+    "treppe": "auf der Treppe",
+    "stolpern": "gestolpert",
+    "freezing": "Festfrieren (Freezing)",
+    "schwindel": "Schwindel / Kreislauf",
+    "nachts": "nachts (z. B. Weg zur Toilette)",
+    "sonst": "sonstiges",
+}
+STURZ_VERLETZUNG = {
+    "keine": "keine Verletzung",
+    "leicht": "leicht (Prellung, Schürfwunde)",
+    "arzt": "ärztlich behandelt",
+    "klinik": "Krankenhaus",
+}
 
 
 class Datenbank:
@@ -289,6 +310,10 @@ class Datenbank:
             self._con.execute("ALTER TABLE einnahmen ADD COLUMN soll TEXT")
         self._con.execute("CREATE INDEX IF NOT EXISTS einnahmen_person ON einnahmen (person_id)")
         self._con.execute("CREATE INDEX IF NOT EXISTS tagebuch_person ON tagebuch (person_id)")
+        spalten = {z["name"] for z in self._con.execute("PRAGMA table_info(tagebuch)")}
+        if "umstand" not in spalten:   # Stürze (1.41)
+            self._con.execute("ALTER TABLE tagebuch ADD COLUMN umstand TEXT NOT NULL DEFAULT ''")
+            self._con.execute("ALTER TABLE tagebuch ADD COLUMN verletzung TEXT NOT NULL DEFAULT ''")
         self._schlaf_migrieren()
 
     def _schlaf_migrieren(self):
@@ -798,15 +823,20 @@ class Datenbank:
         return self.alle("SELECT * FROM tagebuch WHERE person_id = ? AND zeit >= ? AND zeit < ? "
                          "ORDER BY zeit", pers, von, bis)
 
-    def tagebuch_eintragen(self, pers, zeit, zustand, notiz=""):
-        return self.ausfuehren("INSERT INTO tagebuch (zeit, zustand, notiz, person_id) "
-                               "VALUES (?, ?, ?, ?)", zeit, zustand, notiz or "", pers)
+    def tagebuch_eintragen(self, pers, zeit, zustand, notiz="", umstand="", verletzung=""):
+        return self.ausfuehren("INSERT INTO tagebuch (zeit, zustand, notiz, person_id, umstand, verletzung) "
+                               "VALUES (?, ?, ?, ?, ?, ?)", zeit, zustand, notiz or "", pers,
+                               umstand or "", verletzung or "")
+
+    def stuerze(self, pers, ab):
+        return self.alle("SELECT * FROM tagebuch WHERE person_id = ? AND zustand = 'sturz' AND zeit >= ? "
+                         "ORDER BY zeit", pers, ab)
 
     def tagebuch_loeschen(self, pers, tid):
         return self.ausfuehren("DELETE FROM tagebuch WHERE id = ? AND person_id = ?", tid, pers)
 
     def letzter_tagebucheintrag(self, pers):
-        return self.eine("SELECT * FROM tagebuch WHERE person_id = ? AND zustand != 'notiz' "
+        return self.eine("SELECT * FROM tagebuch WHERE person_id = ? AND zustand NOT IN ('notiz', 'sturz') "
                          "ORDER BY zeit DESC LIMIT 1", pers)
 
     # --- Schlaf -----------------------------------------------------------

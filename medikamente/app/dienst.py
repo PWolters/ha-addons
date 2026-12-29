@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
-from db import ZUSTAENDE
+from db import EREIGNISSE, STURZ_UMSTAENDE, STURZ_VERLETZUNG, ZUSTAENDE
 
 _LOGGER = logging.getLogger("medikamente")
 
@@ -1337,15 +1337,27 @@ class Dienst:
         await self.sensoren(jetzt, erzwingen=True)
         return geaendert
 
-    async def tagebuch(self, pers, zustand, notiz="", quelle="web", zeit=None):
-        """Befinden eintragen – jetzt oder (zeit) nachträglich."""
+    @staticmethod
+    def _sturz_pruefen(zustand, umstand, verletzung):
+        if zustand != "sturz":
+            return "", ""
+        umstand, verletzung = (umstand or "").strip(), (verletzung or "").strip()
+        if umstand and umstand not in STURZ_UMSTAENDE:
+            raise ValueError(f"Unbekannter Umstand: {umstand}")
+        if verletzung and verletzung not in STURZ_VERLETZUNG:
+            raise ValueError(f"Unbekannte Verletzung: {verletzung}")
+        return umstand, verletzung
+
+    async def tagebuch(self, pers, zustand, notiz="", quelle="web", zeit=None, umstand="", verletzung=""):
+        """Befinden oder Ereignis (Sturz) eintragen – jetzt oder (zeit) nachträglich."""
         # Ältere Befehle/Automationen: „schlaf“ = eingeschlafen, „wach“ = aufgewacht
         if zustand in ("schlaf", "eingeschlafen"):
             return await self.schlaf(pers, "eingeschlafen", quelle=quelle)
         if zustand in ("wach", "aufgewacht"):
             return await self.schlaf(pers, "aufgewacht", quelle=quelle)
-        if zustand not in ZUSTAENDE and zustand != "notiz":
+        if zustand not in ZUSTAENDE and zustand not in EREIGNISSE and zustand != "notiz":
             raise ValueError(f"Unbekannter Zustand: {zustand}")
+        umstand, verletzung = self._sturz_pruefen(zustand, umstand, verletzung)
         p = self.konfig(pers)
         jetzt = self.jetzt()
         zeit_t = self._zeit_pruefen(zeit, "Zeit") if zeit else self.text(jetzt)
@@ -1354,26 +1366,31 @@ class Dienst:
         offen = self.db.schlaf_offen(pers)
         if offen and zustand in ZUSTAENDE and not nachtrag:
             self.db.ausfuehren("UPDATE schlaf SET bis = ? WHERE id = ?", self.text(jetzt), offen["id"])
-        self.db.tagebuch_eintragen(pers, zeit_t, zustand, notiz)
-        await self.ha.event_ausloesen("medikamente_tagebuch", {
-            "person": p["name"], "zustand": zustand, "notiz": notiz, "quelle": quelle,
-            "zeit": zeit_t, "nachgetragen": nachtrag})
+        self.db.tagebuch_eintragen(pers, zeit_t, zustand, notiz, umstand, verletzung)
+        daten = {"person": p["name"], "zustand": zustand, "notiz": notiz, "quelle": quelle,
+                 "zeit": zeit_t, "nachgetragen": nachtrag}
+        if zustand == "sturz":
+            daten.update({"umstand": STURZ_UMSTAENDE.get(umstand, ""),
+                          "verletzung": STURZ_VERLETZUNG.get(verletzung, ""), "verletzung_kurz": verletzung})
+            _LOGGER.info("Sturz von %s eingetragen (%s)", p["name"], zeit_t)
+        await self.ha.event_ausloesen("medikamente_tagebuch", daten)
         await self.push_loeschen(p["benachrichtigen"], f"medi_tagebuch_{pers}")
         await self.sensoren(jetzt, erzwingen=True)
 
-    async def tagebuch_aendern(self, pers, tid, zeit, zustand, notiz):
+    async def tagebuch_aendern(self, pers, tid, zeit, zustand, notiz, umstand="", verletzung=""):
         """Zeit, Zustand oder Notiz eines Tagebucheintrags korrigieren."""
         alt = self.db.eine("SELECT * FROM tagebuch WHERE id = ? AND person_id = ?", tid, pers)
         if not alt:
             raise ValueError("Eintrag nicht gefunden")
         zustand = zustand or alt["zustand"]
-        if zustand not in ZUSTAENDE and zustand != "notiz":
+        if zustand not in ZUSTAENDE and zustand not in EREIGNISSE and zustand != "notiz":
             raise ValueError(f"Unbekannter Zustand: {zustand}")
+        umstand, verletzung = self._sturz_pruefen(zustand, umstand, verletzung)
         zeit_t = self._zeit_pruefen(zeit, "Zeit") if zeit else alt["zeit"]
         if zustand == "notiz" and not notiz:
             raise ValueError("Eine Notiz braucht einen Text")
-        self.db.ausfuehren("UPDATE tagebuch SET zeit = ?, zustand = ?, notiz = ? WHERE id = ?",
-                           zeit_t, zustand, notiz, tid)
+        self.db.ausfuehren("UPDATE tagebuch SET zeit = ?, zustand = ?, notiz = ?, umstand = ?, verletzung = ? "
+                           "WHERE id = ?", zeit_t, zustand, notiz, umstand, verletzung, tid)
         await self.sensoren(self.jetzt(), erzwingen=True)
 
     # --- Schlaf -----------------------------------------------------------
@@ -2718,6 +2735,15 @@ class Dienst:
                     "icon": "mdi:pill", "unit_of_measurement": v["einheit"],
                     "state_class": "measurement",
                     "reichweite_tage": v["reichweite"], "leer_am": v["leer_am"]})
+
+        stuerze = self.db.stuerze(pers, self.text(jetzt - timedelta(days=30)))
+        alle_stuerze = self.db.stuerze(pers, "0000")
+        await self.ha.zustand_setzen(f"sensor.medikamente_{ps}_stuerze", str(len(stuerze)), {
+            "friendly_name": f"{name}: Stürze (30 Tage)", "icon": "mdi:human-handsdown",
+            "unit_of_measurement": "Stürze", "state_class": "measurement",
+            "letzter": self.lokal(alle_stuerze[-1]["zeit"]).isoformat() if alle_stuerze else None,
+            "letzter_umstand": STURZ_UMSTAENDE.get(alle_stuerze[-1]["umstand"], "") if alle_stuerze else "",
+            "letzte_verletzung": STURZ_VERLETZUNG.get(alle_stuerze[-1]["verletzung"], "") if alle_stuerze else ""})
 
         letzter = self.db.letzter_tagebucheintrag(pers)
         schlaf = self.db.schlaf_offen(pers)

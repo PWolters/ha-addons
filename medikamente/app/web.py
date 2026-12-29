@@ -33,7 +33,7 @@ import feiertage
 import kalender
 import packungstext
 import unterlagen
-from db import DB_DATEI, ZUSTAENDE
+from db import DB_DATEI, EREIGNISSE, STURZ_UMSTAENDE, STURZ_VERLETZUNG, ZUSTAENDE
 import dienst
 from dienst import PERSON_STANDARD
 
@@ -565,14 +565,16 @@ def app_erstellen(d):
     async def tagebuch_eintragen(request):
         daten = await request.json()
         await d.tagebuch(person(request), str(daten.get("zustand") or ""),
-                         str(daten.get("notiz") or "").strip()[:500], zeit=daten.get("zeit") or None)
+                         str(daten.get("notiz") or "").strip()[:500], zeit=daten.get("zeit") or None,
+                         umstand=str(daten.get("umstand") or ""), verletzung=str(daten.get("verletzung") or ""))
         return web.json_response({"ok": True})
 
     @routes.put("/api/tagebuch/{tid}")
     async def tagebuch_aendern(request):
         daten = await request.json()
         await d.tagebuch_aendern(person(request), int(request.match_info["tid"]), daten.get("zeit") or None,
-                                 str(daten.get("zustand") or ""), str(daten.get("notiz") or "").strip()[:500])
+                                 str(daten.get("zustand") or ""), str(daten.get("notiz") or "").strip()[:500],
+                                 str(daten.get("umstand") or ""), str(daten.get("verletzung") or ""))
         return web.json_response({"ok": True})
 
     @routes.get("/api/tagebuch")
@@ -589,7 +591,8 @@ def app_erstellen(d):
         return web.json_response({"eintraege": d.db.tagebuch(pers, von_t, bis_t),
                                   "schlaf": d.db.schlafphasen(pers, von_t, bis_t),
                                   "einnahmen": einnahmen, "von": von.isoformat(),
-                                  "zustaende": ZUSTAENDE})
+                                  "zustaende": ZUSTAENDE, "ereignisse": EREIGNISSE,
+                                  "umstaende": STURZ_UMSTAENDE, "verletzungen": STURZ_VERLETZUNG})
 
     # --- Schlaf -----------------------------------------------------------
 

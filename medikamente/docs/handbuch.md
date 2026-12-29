@@ -345,6 +345,33 @@ morgens nachträgt. Wer während einer Schlafphase ON/OFF einträgt, ist wach:
 Die Phase endet dann von selbst. Ein Zustand gilt bis zum nächsten Eintrag,
 höchstens 3 Stunden.
 
+#### ⚠️ Stürze
+
+<img src="bilder/sturz.png" width="300" align="right" alt="Sturz eintragen">
+
+Unter den Knöpfen steht **⚠️ Sturz eintragen**. Uhrzeit (vorbelegt mit
+jetzt, änderbar zum Nachtragen), **wie es passiert ist** (beim Gehen, beim
+Aufstehen/Hinsetzen, beim Umdrehen, auf der Treppe, gestolpert, Festfrieren,
+Schwindel/Kreislauf, nachts, sonstiges), **Verletzung** (keine, leicht,
+ärztlich behandelt, Krankenhaus) und eine Notiz.
+
+Ein Sturz ist ein Ereignis, kein Zustand: Er zählt nicht in die ON/OFF-Zeiten
+und ändert den Sensor „Beweglichkeit“ nicht. Im Tagebuch steht er rot und
+lässt sich mit ✎ ändern; **➕ Befinden nachtragen** kennt „Sturz“ ebenfalls.
+
+Im **Bericht für den Arzt** stehen Stürze als violette Raute in der
+Tagesübersicht und in einer eigenen Tabelle – mit dem Zustand davor (letzter
+ON/OFF-Eintrag, z. B. „OFF seit 30 min“), dem Abstand zur letzten Einnahme
+und ob er aus dem Schlaf heraus passierte. Genau das fragt die Neurologin
+meist zuerst.
+
+Für Automationen: Ereignis `medikamente_tagebuch` mit `zustand: sturz`,
+`umstand`, `verletzung` und `verletzung_kurz` (z. B. bei `arzt` oder `klinik`
+jemanden benachrichtigen), Sensor `sensor.medikamente_<person>_stuerze`
+(Anzahl der letzten 30 Tage, Attribute zum letzten Sturz).
+
+<br clear="right">
+
 Optional fragt die App regelmäßig nach (**Einstellen → Vorrat, Rezepte, Termine & Tagebuch →
 Tagebuch-Abfrage per Push**, z. B. alle 3 Stunden zwischen 8 und 21 Uhr) –
 antworten direkt in der Mitteilung. Während des Schlafs wird nicht gefragt.

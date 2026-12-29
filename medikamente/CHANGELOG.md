@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.41.0
+
+- **⚠️ Stürze erfassen:** Auf „Heute“ über **Sturz eintragen**, mit Uhrzeit (zum Nachtragen änderbar), Umstand, Verletzung und Notiz. Im Tagebuch rot dargestellt, mit ✎ änderbar und über „Befinden nachtragen“ auch nachträglich einzutragen.
+- **Arztbericht:**
+  - Stürze erscheinen als violette Raute in der Tagesübersicht.
+  - Eine eigene Tabelle zeigt Umstand und Verletzung, den Zustand davor (letzter ON/OFF-Eintrag), den Abstand zur letzten Einnahme und ob der Sturz aus dem Schlaf heraus passierte.
+- **Sensor und Ereignis:**
+  - Neuer Sensor `sensor.medikamente_<person>_stuerze` (Anzahl der letzten 30 Tage).
+  - Das Ereignis `medikamente_tagebuch` liefert bei Stürzen Umstand und Verletzung mit.
+- Stürze zählen nicht in die ON/OFF-Zeiten und ändern den Beweglichkeits-Sensor nicht.
+
 ## 1.40.1
 
 - **ON/OFF-Zeiten ändern:** Im Tagebuch lassen sich ON-, OFF- und Überbewegungs-Einträge sowie Notizen mit ✎ korrigieren (Uhrzeit, Befinden, Notiz).

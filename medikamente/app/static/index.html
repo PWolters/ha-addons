@@ -42,6 +42,8 @@
   .raster { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .zustand { min-height: 76px; font-size: 18px; font-weight: 600; color: #fff; border: none; }
   .z-on { background: var(--on); } .z-off { background: var(--off); }
+  .sturzknopf { margin-top: 10px; width: 100%; border: 2px solid var(--off); color: #c62828; background: transparent; font-weight: 600; }
+  .tb-sturz { color: #c62828; }
   .z-dyskinesie { background: var(--dys); } .z-schlaf { background: var(--schlaf); }
   .medliste { margin: 6px 0 0; padding-left: 0; list-style: none; font-size: 18px; line-height: 1.6; }
   .hinweis { color: var(--warn); font-size: 15px; margin-top: 6px; }
@@ -211,6 +213,17 @@
       <label class="feld" style="margin-top:10px">Notiz (optional)
         <input type="text" id="tbNotiz" placeholder="z. B. Zittern rechts, Treppe schwer">
       </label>
+      <button class="sturzknopf" id="sturzKnopf">⚠️ Sturz eintragen</button>
+      <div id="sturzPanel" hidden style="margin-top:10px">
+        <label class="feld">Wann <input type="datetime-local" id="sturzZeit"></label>
+        <label class="feld">Wie ist es passiert? <select id="sturzUmstand"></select></label>
+        <label class="feld">Verletzung <select id="sturzVerletzung"></select></label>
+        <label class="feld">Notiz <input type="text" id="sturzNotiz" maxlength="500" placeholder="z. B. Küche, Knie geprellt"></label>
+        <div class="reihe">
+          <button class="primaer" id="sturzSpeichern">Sturz eintragen</button>
+          <button id="sturzAbbrechen">Abbrechen</button>
+        </div>
+      </div>
       <div class="meldung" id="tbMeldung"></div>
     </div>
 
@@ -250,6 +263,8 @@
       <div class="karte" id="tbNeu" hidden style="box-shadow:none;border:1px solid var(--linie);margin-top:10px">
         <label class="feld">Zeit <input type="datetime-local" id="tbNeuZeit"></label>
         <label class="feld">Befinden <select id="tbNeuZustand"></select></label>
+        <label class="feld nur-sturz" hidden>Wie ist es passiert? <select id="tbNeuUmstand"></select></label>
+        <label class="feld nur-sturz" hidden>Verletzung <select id="tbNeuVerletzung"></select></label>
         <label class="feld">Notiz <input type="text" id="tbNeuNotiz" maxlength="500" placeholder="optional"></label>
         <div class="reihe"><button class="primaer" id="tbNeuSpeichern">Eintragen</button><button id="tbNeuZu">Abbrechen</button></div>
       </div>
@@ -1243,6 +1258,7 @@ async function ladeTagebuch() {
     ...Object.values(gruppen).map(g => ({zeit: g.zeit, art: "einnahme", g})),
   ].sort((a, b) => b.zeit.localeCompare(a.zeit));
   tbZustaende = j.zustaende;
+  tbListen = {ereignisse: j.ereignisse, umstaende: j.umstaende, verletzungen: j.verletzungen};
   if (!posten.length) { el.innerHTML = `<div class="leer">Noch keine Einträge.</div>`; return; }
   let tag = "";
   el.innerHTML = posten.map(x => {
@@ -1283,28 +1299,34 @@ async function ladeTagebuch() {
         <b>💊 ${uhr(g.zeit)}</b> ${g.geplant ? "" : "<span class='info'>zusätzlich</span>"}
         <div class="info" style="margin-left:18px">${g.liste.map(zeile).join("")}</div></span></div>`;
     }
-    const e = x.e;
-    const farbe = {on: "var(--on)", off: "var(--off)", dyskinesie: "var(--dys)"}[e.zustand] || "var(--linie)";
+    const e = x.e, sturz = e.zustand === "sturz";
+    const farbe = {on: "var(--on)", off: "var(--off)", dyskinesie: "var(--dys)", sturz: "#b71c1c"}[e.zustand] || "var(--linie)";
+    const sturzText = sturz ? [j.umstaende[e.umstand], j.verletzungen[e.verletzung]].filter(Boolean).join(" · ") : "";
     return kopf + `<div class="tb-eintrag"><span><span class="punkt" style="background:${farbe}"></span>
-      <b>${uhr(e.zeit)}</b> ${esc(j.zustaende[e.zustand] || "Notiz")}
+      <b>${uhr(e.zeit)}</b> ${sturz ? `<b class="tb-sturz">⚠️ Sturz</b>` : esc(j.zustaende[e.zustand] || "Notiz")}
+      ${sturzText ? `<div class="info tb-sturz">${esc(sturzText)}</div>` : ""}
       ${e.notiz ? `<div class="info">${esc(e.notiz)}</div>` : ""}</span>
       <span style="display:flex;gap:6px"><button class="klein" data-tb-bearbeiten="${e.id}">✎</button>
       <button class="klein gefahr" data-loeschen="${e.id}">✕</button></span></div>
       <div class="karte" id="tbEdit-${e.id}" hidden style="box-shadow:none;border:1px solid var(--linie)">
         <label class="feld">Zeit <input type="datetime-local" data-zeit value="${e.zeit.slice(0, 16)}"></label>
         <label class="feld">Befinden <select data-zustand>${zustandOptionen(j.zustaende, e.zustand)}</select></label>
+        <label class="feld nur-sturz"${sturz ? "" : " hidden"}>Wie ist es passiert? <select data-umstand>${listeOptionen(j.umstaende, e.umstand)}</select></label>
+        <label class="feld nur-sturz"${sturz ? "" : " hidden"}>Verletzung <select data-verletzung>${listeOptionen(j.verletzungen, e.verletzung, "– unbekannt –")}</select></label>
         <label class="feld">Notiz <input type="text" data-notiz maxlength="500" value="${esc(e.notiz || "")}"></label>
         <div class="reihe"><button class="primaer" data-tb-speichern="${e.id}">Speichern</button>
           <button data-tb-zu="${e.id}">Abbrechen</button></div>
       </div>`;
   }).join("");
   el.querySelectorAll("[data-tb-bearbeiten]").forEach(b => b.onclick = () => { $(`tbEdit-${b.dataset.tbBearbeiten}`).hidden = false; });
+  el.querySelectorAll("[id^=tbEdit-] [data-zustand]").forEach(sel => sel.onchange = () => sturzFelderUmschalten(sel.closest(".karte")));
   el.querySelectorAll("[data-tb-zu]").forEach(b => b.onclick = () => { $(`tbEdit-${b.dataset.tbZu}`).hidden = true; });
   el.querySelectorAll("[data-tb-speichern]").forEach(b => b.onclick = async () => {
     const box = $(`tbEdit-${b.dataset.tbSpeichern}`);
     try {
       await api("PUT", `api/tagebuch/${b.dataset.tbSpeichern}`, {zeit: box.querySelector("[data-zeit]").value,
-        zustand: box.querySelector("[data-zustand]").value, notiz: box.querySelector("[data-notiz]").value});
+        zustand: box.querySelector("[data-zustand]").value, notiz: box.querySelector("[data-notiz]").value,
+        umstand: box.querySelector("[data-umstand]").value, verletzung: box.querySelector("[data-verletzung]").value});
       ladeTagebuch();
     } catch (e) { await frage(esc(e.message), [{text: "OK", wert: null}]); }
   });
@@ -1333,23 +1355,60 @@ async function ladeTagebuch() {
   });
 }
 
-let tbTage = 7, tbZustaende = {};
+let tbTage = 7, tbZustaende = {}, tbListen = {ereignisse: {sturz: "Sturz"}, umstaende: {}, verletzungen: {}};
 function zustandOptionen(zustaende, wahl) {
-  return [...Object.entries(zustaende), ["notiz", "Nur Notiz"]]
+  return [...Object.entries(zustaende), ...Object.entries(tbListen.ereignisse), ["notiz", "Nur Notiz"]]
     .map(([k, t]) => `<option value="${k}"${k === wahl ? " selected" : ""}>${esc(t)}</option>`).join("");
 }
+function listeOptionen(liste, wahl, leer = "– bitte wählen –") {
+  return `<option value="">${leer}</option>` + Object.entries(liste)
+    .map(([k, t]) => `<option value="${k}"${k === wahl ? " selected" : ""}>${esc(t)}</option>`).join("");
+}
+async function sturzListenLaden() {
+  if (Object.keys(tbListen.umstaende).length) return;
+  const j = await api("GET", "api/tagebuch?von=" + jetztLokal().slice(0, 10));
+  tbListen = {ereignisse: j.ereignisse, umstaende: j.umstaende, verletzungen: j.verletzungen}; tbZustaende = j.zustaende;
+}
+// Sturz-Felder einer Eingabe nur zeigen, wenn „Sturz“ gewählt ist
+function sturzFelderUmschalten(box) {
+  const ist = box.querySelector("[data-zustand], #tbNeuZustand").value === "sturz";
+  box.querySelectorAll(".nur-sturz").forEach(f => f.hidden = !ist);
+}
+$("sturzKnopf").onclick = async () => {
+  await sturzListenLaden();
+  $("sturzZeit").value = jetztLokal(); $("sturzZeit").max = jetztLokal();
+  $("sturzUmstand").innerHTML = listeOptionen(tbListen.umstaende, "");
+  $("sturzVerletzung").innerHTML = listeOptionen(tbListen.verletzungen, "keine", "– unbekannt –");
+  $("sturzNotiz").value = $("tbNotiz").value;
+  $("sturzPanel").hidden = false; $("sturzKnopf").hidden = true;
+};
+$("sturzAbbrechen").onclick = () => { $("sturzPanel").hidden = true; $("sturzKnopf").hidden = false; };
+$("sturzSpeichern").onclick = async () => {
+  try {
+    await api("POST", "api/tagebuch", {zustand: "sturz", zeit: $("sturzZeit").value, umstand: $("sturzUmstand").value,
+                                       verletzung: $("sturzVerletzung").value, notiz: $("sturzNotiz").value});
+    $("sturzPanel").hidden = true; $("sturzKnopf").hidden = false; $("tbNotiz").value = "";
+    melden("tbMeldung", `Sturz eingetragen (${uhr($("sturzZeit").value)} Uhr). Gute Besserung!`);
+  } catch (e) { melden("tbMeldung", e.message, true); }
+};
 function jetztLokal() {
   const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16);
 }
-$("tbNachtragen").onclick = () => {
+$("tbNachtragen").onclick = async () => {
+  await sturzListenLaden();
   $("tbNeuZeit").value = jetztLokal(); $("tbNeuZeit").max = jetztLokal();
   $("tbNeuZustand").innerHTML = zustandOptionen(tbZustaende, "on"); $("tbNeuNotiz").value = "";
+  $("tbNeuUmstand").innerHTML = listeOptionen(tbListen.umstaende, "");
+  $("tbNeuVerletzung").innerHTML = listeOptionen(tbListen.verletzungen, "keine", "– unbekannt –");
+  sturzFelderUmschalten($("tbNeu"));
   $("tbNeu").hidden = false; $("tbNachtragen").hidden = true;
 };
+$("tbNeuZustand").onchange = () => sturzFelderUmschalten($("tbNeu"));
 $("tbNeuZu").onclick = () => { $("tbNeu").hidden = true; $("tbNachtragen").hidden = false; };
 $("tbNeuSpeichern").onclick = async () => {
   try {
-    await api("POST", "api/tagebuch", {zeit: $("tbNeuZeit").value, zustand: $("tbNeuZustand").value, notiz: $("tbNeuNotiz").value});
+    await api("POST", "api/tagebuch", {zeit: $("tbNeuZeit").value, zustand: $("tbNeuZustand").value, notiz: $("tbNeuNotiz").value,
+                                       umstand: $("tbNeuUmstand").value, verletzung: $("tbNeuVerletzung").value});
     $("tbNeu").hidden = true; $("tbNachtragen").hidden = false; ladeTagebuch();
   } catch (e) { await frage(esc(e.message), [{text: "OK", wert: null}]); }
 };

@@ -14,7 +14,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import (Flowable, KeepTogether, Paragraph, SimpleDocTemplate,
                                 Spacer, Table, TableStyle)
 
-from db import ZUSTAENDE
+from db import STURZ_UMSTAENDE, STURZ_VERLETZUNG, ZUSTAENDE
 from dienst import mahlzeit_text, menge_text
 
 WOCHENTAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
@@ -97,9 +97,10 @@ class TagesZeile(Flowable):
 
     HOEHE = 9 * mm
 
-    def __init__(self, tag, abschnitte, einnahmen, breite, kopf=False):
+    def __init__(self, tag, abschnitte, einnahmen, breite, kopf=False, stuerze=()):
         super().__init__()
         self.tag, self.abschnitte, self.einnahmen = tag, abschnitte, einnahmen
+        self.stuerze = stuerze
         self.breite, self.kopf = breite, kopf
         self.height = 6 * mm if kopf else self.HOEHE
 
@@ -169,6 +170,69 @@ class TagesZeile(Flowable):
                 c.setLineWidth(1)
                 c.line(x - 1.2 * mm, oben, x + 1.2 * mm, oben + 2.2 * mm)
                 c.line(x - 1.2 * mm, oben + 2.2 * mm, x + 1.2 * mm, oben)
+        # Stürze: dunkle Raute mit weißem Rand mitten auf dem Balken (auch auf Rot gut sichtbar)
+        for st in self.stuerze:
+            x, y, r = self._x(_dt(st["zeit"])), balken_y + balken_h / 2, 1.9 * mm
+            c.setFillColor(colors.HexColor("#4a148c"))
+            c.setStrokeColor(colors.white)
+            c.setLineWidth(0.8)
+            p = c.beginPath()
+            p.moveTo(x, y + r); p.lineTo(x + r, y); p.lineTo(x, y - r); p.lineTo(x - r, y); p.close()
+            c.drawPath(p, stroke=1, fill=1)
+
+
+def sturz_umfeld(st, tagebuch, einnahmen, schlaf=()):
+    """Was vor einem Sturz los war: letzter ON/OFF-Eintrag (höchstens GUELTIG_STUNDEN alt),
+    Abstand zur letzten bestätigten Einnahme, ob er aus dem Schlaf heraus passierte."""
+    zeit = _dt(st["zeit"])
+    vorher = [t for t in tagebuch if t["zustand"] in ZUSTAENDE and _dt(t["zeit"]) <= zeit
+              and zeit - _dt(t["zeit"]) <= timedelta(hours=GUELTIG_STUNDEN)]
+    zustand = vorher[-1] if vorher else None
+    genommen = [e for e in einnahmen if e["status"] == "genommen" and e["zeitpunkt"]
+                and _dt(e["zeitpunkt"]) <= zeit]
+    letzte = max((_dt(e["zeitpunkt"]) for e in genommen), default=None)
+    # während einer Schlafphase oder bis 15 Minuten nach dem Aufwachen
+    aus_schlaf = any(_dt(s["von"]) <= zeit and (not s["bis"] or zeit <= _dt(s["bis"]) + timedelta(minutes=15))
+                     for s in schlaf)
+    return {"zustand": zustand["zustand"] if zustand else None,
+            "zustand_seit": int((zeit - _dt(zustand["zeit"])).total_seconds() // 60) if zustand else None,
+            "seit_einnahme": int((zeit - letzte).total_seconds() // 60) if letzte and zeit - letzte < timedelta(hours=12) else None,
+            "aus_schlaf": aus_schlaf}
+
+
+def _dauer_text(minuten):
+    if minuten is None:
+        return "–"
+    return f"{minuten} min" if minuten < 90 else f"{minuten // 60} h {minuten % 60:02d} min"
+
+
+def _stuerze(stuerze, tagebuch, einnahmen, schlaf, breite):
+    teile = [Paragraph(f"Stürze ({len(stuerze)})", H2)]
+    zeilen = [["Zeit", "Umstand", "Verletzung", "Zustand vorher", "seit Einnahme", "Notiz"]]
+    for st in stuerze:
+        d = _dt(st["zeit"])
+        u = sturz_umfeld(st, tagebuch, einnahmen, schlaf)
+        zustand = ZUSTAENDE.get(u["zustand"], "nicht eingetragen").split(" – ")[0]
+        if u["zustand"]:
+            zustand += f" (seit {_dauer_text(u['zustand_seit'])})"
+        if u["aus_schlaf"]:
+            zustand = "aus dem Schlaf / nach dem Aufwachen" if not u["zustand"] else zustand + ", nach dem Aufwachen"
+        zeilen.append([f"{WOCHENTAGE[d.weekday()]} {d.strftime('%d.%m. %H:%M')}",
+                       Paragraph(STURZ_UMSTAENDE.get(st["umstand"], "–"), TEXT),
+                       Paragraph(STURZ_VERLETZUNG.get(st["verletzung"], "–"), TEXT),
+                       Paragraph(zustand, TEXT), _dauer_text(u["seit_einnahme"]),
+                       Paragraph(st["notiz"] or "", TEXT)])
+    t = Table(zeilen, colWidths=[24 * mm, 32 * mm, 30 * mm, 32 * mm, 24 * mm, breite - 142 * mm], repeatRows=1)
+    stil = _tabellenstil()
+    for i, st in enumerate(stuerze, start=1):
+        if st["verletzung"] in ("arzt", "klinik"):
+            stil.add("TEXTCOLOR", (2, i), (2, i), colors.HexColor("#c62828"))
+    t.setStyle(stil)
+    teile.append(KeepTogether(t) if len(zeilen) < 15 else t)
+    teile.append(Paragraph("„Zustand vorher“ = letzter ON/OFF-Eintrag im Tagebuch vor dem Sturz (höchstens "
+                           f"{GUELTIG_STUNDEN} Stunden alt). „seit Einnahme“ = Abstand zur letzten bestätigten "
+                           "Einnahme.", KLEIN))
+    return teile
 
 
 def _legende(breite):
@@ -185,7 +249,8 @@ def _legende(breite):
     t.setStyle(TableStyle(stil))
     return [t, Paragraph(
         "Schwarzes Dreieck = Einnahme laut Plan (Zeitpunkt der Bestätigung), blaues Dreieck = "
-        "zusätzliche Einnahme, grauer Strich = geplanter Zeitpunkt, rotes Kreuz = ausgelassen/verpasst. "
+        "zusätzliche Einnahme, grauer Strich = geplanter Zeitpunkt, rotes Kreuz = ausgelassen/verpasst, "
+        "violette Raute = Sturz (vor 5 Uhr am linken Rand). "
         f"Ein Tagebucheintrag gilt bis zum nächsten Eintrag, höchstens {GUELTIG_STUNDEN} Stunden. "
         "Schlaf reicht von „eingeschlafen“ bis „aufgewacht“.",
         KLEIN)]
@@ -395,7 +460,13 @@ def erstellen(db, pers, von, bis, name="", puenktlich_minuten=5, jetzt=None, bew
     for tag in tage:
         tag_t = tag.isoformat()
         e_tag = [e for e in einnahmen if (e["geplant"] or e["zeitpunkt"] or "").startswith(tag_t)]
-        teile.append(TagesZeile(tag, tagebuch_abschnitte(tagebuch, tag, schlaf, jetzt), e_tag, breite))
+        teile.append(TagesZeile(tag, tagebuch_abschnitte(tagebuch, tag, schlaf, jetzt), e_tag, breite,
+                                stuerze=[t for t in tagebuch if t["zustand"] == "sturz" and t["zeit"].startswith(tag_t)]))
+
+    # --- Stürze -------------------------------------------------------------
+    stuerze = [t for t in tagebuch if t["zustand"] == "sturz"]
+    if stuerze:
+        teile += _stuerze(stuerze, tagebuch, einnahmen, schlaf, breite)
 
     # --- Bewegung aus Apple Health ------------------------------------------
     if bewegung:
@@ -432,7 +503,7 @@ def erstellen(db, pers, von, bis, name="", puenktlich_minuten=5, jetzt=None, bew
         teile.append(t)
 
     # --- Notizen ----------------------------------------------------------
-    notizen = [e for e in tagebuch if e["notiz"]]
+    notizen = [e for e in tagebuch if e["notiz"] and e["zustand"] != "sturz"]
     if notizen:
         teile.append(Paragraph("Notizen aus dem Tagebuch", H2))
         zeilen = [["Zeit", "Zustand", "Notiz"]]
