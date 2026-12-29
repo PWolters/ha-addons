@@ -1337,7 +1337,8 @@ class Dienst:
         await self.sensoren(jetzt, erzwingen=True)
         return geaendert
 
-    async def tagebuch(self, pers, zustand, notiz="", quelle="web"):
+    async def tagebuch(self, pers, zustand, notiz="", quelle="web", zeit=None):
+        """Befinden eintragen – jetzt oder (zeit) nachträglich."""
         # Ältere Befehle/Automationen: „schlaf“ = eingeschlafen, „wach“ = aufgewacht
         if zustand in ("schlaf", "eingeschlafen"):
             return await self.schlaf(pers, "eingeschlafen", quelle=quelle)
@@ -1347,15 +1348,33 @@ class Dienst:
             raise ValueError(f"Unbekannter Zustand: {zustand}")
         p = self.konfig(pers)
         jetzt = self.jetzt()
-        # Wer seine Beweglichkeit einträgt, ist wach – offenen Schlaf beenden
+        zeit_t = self._zeit_pruefen(zeit, "Zeit") if zeit else self.text(jetzt)
+        nachtrag = self.lokal(zeit_t) < jetzt - timedelta(minutes=5)
+        # Wer seine Beweglichkeit einträgt, ist wach – offenen Schlaf beenden (nicht beim Nachtragen)
         offen = self.db.schlaf_offen(pers)
-        if offen and zustand in ZUSTAENDE:
+        if offen and zustand in ZUSTAENDE and not nachtrag:
             self.db.ausfuehren("UPDATE schlaf SET bis = ? WHERE id = ?", self.text(jetzt), offen["id"])
-        self.db.tagebuch_eintragen(pers, self.text(jetzt), zustand, notiz)
+        self.db.tagebuch_eintragen(pers, zeit_t, zustand, notiz)
         await self.ha.event_ausloesen("medikamente_tagebuch", {
-            "person": p["name"], "zustand": zustand, "notiz": notiz, "quelle": quelle})
+            "person": p["name"], "zustand": zustand, "notiz": notiz, "quelle": quelle,
+            "zeit": zeit_t, "nachgetragen": nachtrag})
         await self.push_loeschen(p["benachrichtigen"], f"medi_tagebuch_{pers}")
         await self.sensoren(jetzt, erzwingen=True)
+
+    async def tagebuch_aendern(self, pers, tid, zeit, zustand, notiz):
+        """Zeit, Zustand oder Notiz eines Tagebucheintrags korrigieren."""
+        alt = self.db.eine("SELECT * FROM tagebuch WHERE id = ? AND person_id = ?", tid, pers)
+        if not alt:
+            raise ValueError("Eintrag nicht gefunden")
+        zustand = zustand or alt["zustand"]
+        if zustand not in ZUSTAENDE and zustand != "notiz":
+            raise ValueError(f"Unbekannter Zustand: {zustand}")
+        zeit_t = self._zeit_pruefen(zeit, "Zeit") if zeit else alt["zeit"]
+        if zustand == "notiz" and not notiz:
+            raise ValueError("Eine Notiz braucht einen Text")
+        self.db.ausfuehren("UPDATE tagebuch SET zeit = ?, zustand = ?, notiz = ? WHERE id = ?",
+                           zeit_t, zustand, notiz, tid)
+        await self.sensoren(self.jetzt(), erzwingen=True)
 
     # --- Schlaf -----------------------------------------------------------
 

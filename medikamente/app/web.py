@@ -565,7 +565,14 @@ def app_erstellen(d):
     async def tagebuch_eintragen(request):
         daten = await request.json()
         await d.tagebuch(person(request), str(daten.get("zustand") or ""),
-                         str(daten.get("notiz") or "").strip()[:500])
+                         str(daten.get("notiz") or "").strip()[:500], zeit=daten.get("zeit") or None)
+        return web.json_response({"ok": True})
+
+    @routes.put("/api/tagebuch/{tid}")
+    async def tagebuch_aendern(request):
+        daten = await request.json()
+        await d.tagebuch_aendern(person(request), int(request.match_info["tid"]), daten.get("zeit") or None,
+                                 str(daten.get("zustand") or ""), str(daten.get("notiz") or "").strip()[:500])
         return web.json_response({"ok": True})
 
     @routes.get("/api/tagebuch")

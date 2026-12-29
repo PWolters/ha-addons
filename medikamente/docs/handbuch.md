@@ -359,7 +359,11 @@ geplanter Zeit, darunter jedes Medikament mit der tatsächlichen Uhrzeit bzw.
 holt jeweils eine weitere Woche dazu.
 
 - Tippen auf die Uhrzeit einer Einnahme (✏️) korrigiert sie – auch an Vortagen.
-- **✕** löscht einen Eintrag, **✎** ändert Beginn und Ende einer Schlafphase.
+- **✎** bei einem ON/OFF-Eintrag oder einer Notiz ändert Uhrzeit, Befinden
+  und Notiz – z. B. wenn du „OFF“ erst später eingetippt hast.
+- **✎** bei einer Schlafphase ändert Beginn und Ende, **✕** löscht einen Eintrag.
+- **➕ Befinden nachtragen** trägt ON, OFF, Überbewegungen oder eine Notiz mit
+  einer früheren Uhrzeit ein. Ein Nachtrag beendet keinen gerade laufenden Schlaf.
 
 ---
 

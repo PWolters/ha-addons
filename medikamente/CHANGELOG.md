@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.40.1
+
+- **ON/OFF-Zeiten ändern:** Im Tagebuch lassen sich ON-, OFF- und Überbewegungs-Einträge sowie Notizen mit ✎ korrigieren (Uhrzeit, Befinden, Notiz).
+- **➕ Befinden nachtragen** mit früherer Uhrzeit. Ein Nachtrag beendet keinen laufenden Schlaf.
+- Bei der Freigabe „nur ansehen“ sind die ✎-Knöpfe im Tagebuch ausgeblendet.
+
 ## 1.40.0
 
 - **🧳 Mein Urlaub** (Reiter Vorrat): eigenen Urlaub eintragen (Abreise, Rückkehr, Ziel).

@@ -144,7 +144,7 @@
   body:is(.nurlesen, .nurbestaetigen) [data-unter-seite] :is(button:not([data-kopieren]), input, select),
   body.nurbestaetigen section[data-seite=medikamente] button,
   body.nurlesen section[data-seite=plan] button:not([data-plan-pdf]), body.nurlesen [data-schlaf-bearbeiten],
-  body.nurlesen [data-schlaf-loeschen], body.nurlesen section[data-seite=tagebuch] [data-loeschen], body.nurlesen .schreiben { display: none !important; }
+  body.nurlesen [data-schlaf-loeschen], body.nurlesen [data-tb-bearbeiten], body.nurlesen [data-schlaf-bearbeiten], body.nurlesen section[data-seite=tagebuch] [data-loeschen], body.nurlesen .schreiben { display: none !important; }
   #masterLeiste label { display: flex; align-items: center; gap: 10px; font-size: 16px; color: var(--leise); }
   #masterLeiste select { flex: 1; min-height: 40px; font-size: 17px; }
   #masterHinweis { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: #fff3e0;
@@ -245,7 +245,14 @@
   <section data-seite="tagebuch" hidden>
     <div class="karte">
       <h2 id="tbTitel">Tagebuch – letzte 7 Tage</h2>
-      <div class="info">Einnahmen, Befinden und Schlaf. Tippe auf die Uhrzeit einer Einnahme (✏️), um sie zu korrigieren.</div>
+      <div class="info">Einnahmen, Befinden und Schlaf. Tippe auf die Uhrzeit einer Einnahme (✏️), um sie zu korrigieren; ON/OFF-Einträge und Notizen änderst du mit ✎.</div>
+      <button class="schreiben" id="tbNachtragen" style="margin-top:10px">➕ Befinden nachtragen</button>
+      <div class="karte" id="tbNeu" hidden style="box-shadow:none;border:1px solid var(--linie);margin-top:10px">
+        <label class="feld">Zeit <input type="datetime-local" id="tbNeuZeit"></label>
+        <label class="feld">Befinden <select id="tbNeuZustand"></select></label>
+        <label class="feld">Notiz <input type="text" id="tbNeuNotiz" maxlength="500" placeholder="optional"></label>
+        <div class="reihe"><button class="primaer" id="tbNeuSpeichern">Eintragen</button><button id="tbNeuZu">Abbrechen</button></div>
+      </div>
       <div id="tbListe"></div>
       <button id="tbMehr" style="margin-top:12px">Ältere Tage anzeigen</button>
     </div>
@@ -1235,6 +1242,7 @@ async function ladeTagebuch() {
     ...j.schlaf.map(s => ({zeit: s.von, art: "schlaf", s})),
     ...Object.values(gruppen).map(g => ({zeit: g.zeit, art: "einnahme", g})),
   ].sort((a, b) => b.zeit.localeCompare(a.zeit));
+  tbZustaende = j.zustaende;
   if (!posten.length) { el.innerHTML = `<div class="leer">Noch keine Einträge.</div>`; return; }
   let tag = "";
   el.innerHTML = posten.map(x => {
@@ -1280,8 +1288,26 @@ async function ladeTagebuch() {
     return kopf + `<div class="tb-eintrag"><span><span class="punkt" style="background:${farbe}"></span>
       <b>${uhr(e.zeit)}</b> ${esc(j.zustaende[e.zustand] || "Notiz")}
       ${e.notiz ? `<div class="info">${esc(e.notiz)}</div>` : ""}</span>
-      <button class="klein gefahr" data-loeschen="${e.id}">✕</button></div>`;
+      <span style="display:flex;gap:6px"><button class="klein" data-tb-bearbeiten="${e.id}">✎</button>
+      <button class="klein gefahr" data-loeschen="${e.id}">✕</button></span></div>
+      <div class="karte" id="tbEdit-${e.id}" hidden style="box-shadow:none;border:1px solid var(--linie)">
+        <label class="feld">Zeit <input type="datetime-local" data-zeit value="${e.zeit.slice(0, 16)}"></label>
+        <label class="feld">Befinden <select data-zustand>${zustandOptionen(j.zustaende, e.zustand)}</select></label>
+        <label class="feld">Notiz <input type="text" data-notiz maxlength="500" value="${esc(e.notiz || "")}"></label>
+        <div class="reihe"><button class="primaer" data-tb-speichern="${e.id}">Speichern</button>
+          <button data-tb-zu="${e.id}">Abbrechen</button></div>
+      </div>`;
   }).join("");
+  el.querySelectorAll("[data-tb-bearbeiten]").forEach(b => b.onclick = () => { $(`tbEdit-${b.dataset.tbBearbeiten}`).hidden = false; });
+  el.querySelectorAll("[data-tb-zu]").forEach(b => b.onclick = () => { $(`tbEdit-${b.dataset.tbZu}`).hidden = true; });
+  el.querySelectorAll("[data-tb-speichern]").forEach(b => b.onclick = async () => {
+    const box = $(`tbEdit-${b.dataset.tbSpeichern}`);
+    try {
+      await api("PUT", `api/tagebuch/${b.dataset.tbSpeichern}`, {zeit: box.querySelector("[data-zeit]").value,
+        zustand: box.querySelector("[data-zustand]").value, notiz: box.querySelector("[data-notiz]").value});
+      ladeTagebuch();
+    } catch (e) { await frage(esc(e.message), [{text: "OK", wert: null}]); }
+  });
   zeitKorrBinden(el, ladeTagebuch);
   el.querySelectorAll("button[data-loeschen]").forEach(b => b.onclick = async () => {
     if (!await bestaetigen("Eintrag löschen?", "Löschen", true)) return;
@@ -1307,7 +1333,26 @@ async function ladeTagebuch() {
   });
 }
 
-let tbTage = 7;
+let tbTage = 7, tbZustaende = {};
+function zustandOptionen(zustaende, wahl) {
+  return [...Object.entries(zustaende), ["notiz", "Nur Notiz"]]
+    .map(([k, t]) => `<option value="${k}"${k === wahl ? " selected" : ""}>${esc(t)}</option>`).join("");
+}
+function jetztLokal() {
+  const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16);
+}
+$("tbNachtragen").onclick = () => {
+  $("tbNeuZeit").value = jetztLokal(); $("tbNeuZeit").max = jetztLokal();
+  $("tbNeuZustand").innerHTML = zustandOptionen(tbZustaende, "on"); $("tbNeuNotiz").value = "";
+  $("tbNeu").hidden = false; $("tbNachtragen").hidden = true;
+};
+$("tbNeuZu").onclick = () => { $("tbNeu").hidden = true; $("tbNachtragen").hidden = false; };
+$("tbNeuSpeichern").onclick = async () => {
+  try {
+    await api("POST", "api/tagebuch", {zeit: $("tbNeuZeit").value, zustand: $("tbNeuZustand").value, notiz: $("tbNeuNotiz").value});
+    $("tbNeu").hidden = true; $("tbNachtragen").hidden = false; ladeTagebuch();
+  } catch (e) { await frage(esc(e.message), [{text: "OK", wert: null}]); }
+};
 $("tbMehr").onclick = () => { tbTage += 7; ladeTagebuch(); };
 
 // ---------------- Bewegung (Apple Health) ----------------
