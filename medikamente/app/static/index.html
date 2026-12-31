@@ -63,6 +63,11 @@
   .einnahme .aktionen { display: flex; gap: 8px; flex: none; justify-content: flex-end; }
   .einnahme .aktionen .ok-knopf { width: 56px; }
   .einnahme .aktionen .aus-knopf { width: 112px; }
+  .tb-zeile { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .tb-zeile .zeitspalte { flex: none; min-width: 74px; text-align: right; font-variant-numeric: tabular-nums; }
+  /* Uhrzeit der Einnahme mit Stift: eigene Spalte rechts, damit alles untereinander steht */
+  .einnahme .zeitspalte { flex: none; min-width: 74px; text-align: right; font-variant-numeric: tabular-nums; }
+  .einnahme .zeitspalte a.zeitkorr { display: inline-flex; align-items: center; gap: 4px; padding: 6px 0; }
   label.feld { display: block; font-size: 14px; color: var(--leise); margin-bottom: 10px; }
   label.feld > input, label.feld > select, label.feld > textarea { margin-top: 4px; color: var(--text); }
   .tage { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
@@ -1057,11 +1062,11 @@ async function ladeHeute() {
         <div class="kopf"><span class="zeit">${g.soll ? `<s>${uhr(g.geplant)}</s> ${uhr(g.soll)}` : g.geplant ? uhr(g.geplant) : uhr(g.zeit)}</span>
           <span class="abzeichen s-${g.status}">${g.geplant ? STATUS[g.status] : "zusätzlich"}</span></div>
         ${g.einnahmen.map(e => `<div class="einnahme">
-          <span style="display:flex;align-items:center;gap:8px">${pilleBild(e.medikament_id, e.foto, e.name)}<span>${esc(menge(e.menge, e.einheit))} ${esc(e.name)}
-            ${e.status === "genommen" && e.zeitpunkt ? `<a href="#" class="zeitkorr info" data-eid="${e.id}" data-zeit="${e.zeitpunkt}"
+          <span style="display:flex;align-items:center;gap:8px">${pilleBild(e.medikament_id, e.foto, e.name)}<span>${esc(menge(e.menge, e.einheit))} ${esc(e.name)}</span></span>
+          ${e.status === "genommen" && e.zeitpunkt ? `<span class="zeitspalte"><a href="#" class="zeitkorr info" data-eid="${e.id}" data-zeit="${e.zeitpunkt}"
                 data-geplant="${e.geplant || ""}" data-name="${esc(e.name)}"
                 data-anzahl="${g.einnahmen.filter(x => x.status === "genommen").length}"
-                title="Uhrzeit ändern"> · ${uhr(e.zeitpunkt)} ✏️</a>` : ""}</span></span>
+                title="Uhrzeit ändern">${uhr(e.zeitpunkt)} ✏️</a></span>` : ""}
           ${e.geplant ? `<span class="aktionen">${e.status === "offen"
               ? `<button class="klein ok-knopf" data-id="${e.id}" data-status="genommen">✅</button>
                  <button class="klein aus-knopf" data-id="${e.id}" data-status="ausgelassen">Auslassen</button>`
@@ -1289,13 +1294,13 @@ async function ladeTagebuch() {
                     verpasst: " <span class='abzeichen s-verpasst'>verpasst</span>",
                     offen: " <span class='abzeichen s-offen'>offen</span>"}[e.status] || "";
         const zeit = e.status === "genommen" && e.zeitpunkt
-          ? ` <a href="#" class="zeitkorr" data-eid="${e.id}" data-zeit="${e.zeitpunkt}" data-geplant="${e.geplant || ""}"
-               data-name="${esc(e.name)}" data-anzahl="${genommen.length}">· ${uhr(e.zeitpunkt)} ✏️</a>` : "";
-        return `<div>${esc(menge(e.menge, e.einheit))} ${esc(e.name)}${zeit}${st}</div>`;
+          ? `<a href="#" class="zeitkorr" data-eid="${e.id}" data-zeit="${e.zeitpunkt}" data-geplant="${e.geplant || ""}"
+               data-name="${esc(e.name)}" data-anzahl="${genommen.length}">${uhr(e.zeitpunkt)} ✏️</a>` : "";
+        return `<div class="tb-zeile"><span>${esc(menge(e.menge, e.einheit))} ${esc(e.name)}${st}</span><span class="zeitspalte">${zeit}</span></div>`;
       };
       const farbe = genommen.length === g.liste.length ? "var(--on)"
         : g.liste.some(e => e.status === "verpasst") ? "var(--off)" : "var(--warn)";
-      return kopf + `<div class="tb-eintrag"><span><span class="punkt" style="background:${farbe}"></span>
+      return kopf + `<div class="tb-eintrag"><span style="flex:1"><span class="punkt" style="background:${farbe}"></span>
         <b>💊 ${uhr(g.zeit)}</b> ${g.geplant ? "" : "<span class='info'>zusätzlich</span>"}
         <div class="info" style="margin-left:18px">${g.liste.map(zeile).join("")}</div></span></div>`;
     }

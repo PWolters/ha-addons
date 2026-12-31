@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.41.1
+
+- Uhrzeit und ✏️ einer genommenen Einnahme stehen jetzt in einer eigenen Spalte rechts, auf „Heute“ direkt vor ↺ und im Tagebuch am rechten Rand, sauber untereinander.
+
 ## 1.41.0
 
 - **⚠️ Stürze erfassen:** Auf „Heute“ über **Sturz eintragen**, mit Uhrzeit (zum Nachtragen änderbar), Umstand, Verletzung und Notiz. Im Tagebuch rot dargestellt, mit ✎ änderbar und über „Befinden nachtragen“ auch nachträglich einzutragen.
