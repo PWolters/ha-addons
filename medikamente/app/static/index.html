@@ -63,7 +63,10 @@
   .einnahme .aktionen { display: flex; gap: 8px; flex: none; justify-content: flex-end; }
   .einnahme .aktionen .ok-knopf { width: 56px; }
   .einnahme .aktionen .aus-knopf { width: 112px; }
-  .tb-zeile { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .tb-zeile { display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+              padding: 3px 6px; margin: 0 -6px; border-radius: 6px; }
+  /* jede zweite Zeile leicht hinterlegt, damit man der Zeile bis zur Uhrzeit folgen kann */
+  .tb-zeile:nth-child(even) { background: rgba(127, 127, 127, .10); }
   .tb-zeile .zeitspalte { flex: none; min-width: 74px; text-align: right; font-variant-numeric: tabular-nums; }
   /* Uhrzeit der Einnahme mit Stift: eigene Spalte rechts, damit alles untereinander steht */
   .einnahme .zeitspalte { flex: none; min-width: 74px; text-align: right; font-variant-numeric: tabular-nums; }

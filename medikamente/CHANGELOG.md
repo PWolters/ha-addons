@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.41.2
+
+- Tagebuch: Bei mehreren Medikamenten zur selben Zeit ist jede zweite Zeile leicht hinterlegt. So lässt sich jede Zeile bis zur Uhrzeit rechts verfolgen.
+
 ## 1.41.1
 
 - Uhrzeit und ✏️ einer genommenen Einnahme stehen jetzt in einer eigenen Spalte rechts, auf „Heute“ direkt vor ↺ und im Tagebuch am rechten Rand, sauber untereinander.
