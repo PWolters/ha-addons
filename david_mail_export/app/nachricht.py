@@ -49,6 +49,9 @@ class Nachricht:
     html: str = ""
     anhaenge: list[Anhang] = field(default_factory=list)
     kennung: str = ""
+    koepfe: dict = field(default_factory=dict)       # für den Vergleich mit einer Kopie
+    texte: list[str] = field(default_factory=list)
+    dateien: list[tuple[str, str]] = field(default_factory=list)   # (Prüfsumme, Name)
 
 
 def _kopf(msg, name: str) -> str:
@@ -256,12 +259,15 @@ def lesen(roh: bytes, externe_bilder: bool = False) -> Nachricht:
 
     h = hashlib.sha256()
     for k in ("Message-ID", "Date", "From", "To", "Subject"):
-        h.update(_kopf(msg, k).encode("utf-8", "replace") + b"\0")
+        n.koepfe[k] = _kopf(msg, k)
+        h.update(n.koepfe[k].encode("utf-8", "replace") + b"\0")
 
     try:
         inhalt = _smime(msg, roh)
     except Verschluesselt:
-        h.update(hashlib.sha256(msg.get_payload(decode=True) or b"").digest())
+        summe = hashlib.sha256(msg.get_payload(decode=True) or b"")
+        h.update(summe.digest())
+        n.dateien.append((summe.hexdigest(), "verschlüsselter Inhalt"))
         n.kennung = h.hexdigest()
         n.html = None
         return n
@@ -269,9 +275,12 @@ def lesen(roh: bytes, externe_bilder: bool = False) -> Nachricht:
     teile = _sammeln(inhalt, n.anhaenge)
     # Kennung aus dem Inhalt statt aus dem Rohtext: David darf MIME-Grenzen neu erzeugen
     for _, t in teile:
+        n.texte.append(t)
         h.update(t.encode("utf-8", "replace") + b"\0")
     for a in n.anhaenge:
-        h.update(a.name.encode("utf-8", "replace") + hashlib.sha256(a.daten).digest())
+        summe = hashlib.sha256(a.daten)
+        n.dateien.append((summe.hexdigest(), a.name))
+        h.update(a.name.encode("utf-8", "replace") + summe.digest())
     n.kennung = h.hexdigest()
 
     cids = {a.cid: a for a in n.anhaenge if a.cid and a.typ in BILDTYPEN}

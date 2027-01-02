@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+- Verschieben: Speichert David Betreff, Namen oder Dateinamen in der Kopie nur anders ab (z. B. ® oder Umlaute), gilt sie jetzt als gleich. Text und Anhänge müssen weiterhin übereinstimmen
+- Weicht eine Kopie wirklich ab, nennt die Meldung die genaue Stelle
+
 ## 0.2.0
 - Neu bei `nach_export`: `verschieben` legt exportierte Mails in einen anderen David-Ordner (`ziel_ordner`, auf Wunsch mit eigenem Login `ziel_benutzer`/`ziel_passwort`). Das Original wird erst entfernt, wenn die Kopie dort nachweislich angekommen ist
 

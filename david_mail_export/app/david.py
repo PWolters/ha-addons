@@ -168,9 +168,9 @@ class David:
                 return teil[1]
         return None
 
-    def kopieren(self, uid: int, roh: bytes, datum, ziel: "David") -> int | None:
-        """Kopiert eine Mail in den in `ziel` geöffneten Ordner. Gibt deren neue Nummer dort
-        zurück oder None, wenn David zugestimmt hat, aber nichts angekommen ist."""
+    def kopieren(self, uid: int, roh: bytes, datum, ziel: "David") -> list[int]:
+        """Kopiert eine Mail in den in `ziel` geöffneten Ordner. Gibt die dort neu
+        aufgetauchten Nummern zurück – leer, wenn David zugestimmt hat, aber nichts ankam."""
         vorher = set(ziel.uids())
         name = _quote(utf7_kodieren(ziel.ordner.get("imap_ordner") or "INBOX"))
         antwort = "COPY nicht möglich"
@@ -197,14 +197,14 @@ class David:
                 neu = set(ziel.uids()) - vorher
             except DavidFehler:
                 if ok:
-                    return None
+                    return []
                 raise
             if neu:
-                return max(neu)
+                return sorted(neu, reverse=True)
             if not ok:
                 raise DavidFehler(f"David lehnt das Verschieben ab: {antwort}")
             time.sleep(1)
-        return None
+        return []
 
     def loeschen(self, uids: list[int]) -> list[int]:
         """Löscht die Mails und gibt die zurück, die danach noch da sind."""
