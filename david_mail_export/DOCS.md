@@ -69,6 +69,10 @@ Zeigt der Login direkt auf einen einzelnen David-Ordner, braucht der Zielordner 
 Die App kopiert die Mail, prüft die Kopie im Zielordner und entfernt erst dann das Original. Den Zielordner
 legt sie nicht selbst an, und er darf nicht selbst überwacht werden.
 
+Beim Prüfen müssen Text und Anhänge übereinstimmen. Im Mailkopf und bei Dateinamen ist eine andere
+Schreibweise erlaubt, etwa bei ® oder Umlauten. Weicht die Kopie ab, bleibt das Original liegen und die
+Meldung nennt die Stelle. Ein weiterer Versuch findet nicht statt, damit sich keine Kopien ansammeln.
+
 ## Gut zu wissen
 
 - **Löschen und Verschieben** geschehen erst, wenn Paperless die Ablage bestätigt. Sie betreffen nur Mails, die exportiert

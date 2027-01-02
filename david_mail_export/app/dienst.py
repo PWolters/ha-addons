@@ -11,6 +11,7 @@ import nachricht
 import pdf
 from david import David, DavidFehler
 from paperless import Paperless, PaperlessWeg
+from vergleich import vergleichen
 
 log = logging.getLogger("dienst")
 MAX_VERSUCHE = 3
@@ -177,15 +178,26 @@ class Dienst:
         n = self._noch_dieselbe(d, m, quelle)
         if n is None:
             return
-        neu = d.kopieren(m["uid"], n.roh, n.datum, z)
-        kopie = z.holen(neu) if neu else None
-        if kopie and nachricht.lesen(kopie).kennung == m["kennung"]:
-            self.sp.setzen(m["id"], loeschen=3)
-            return
+        abweichung = None
+        # Meist taucht genau eine neue Mail auf, es kann aber gleichzeitig eine andere ankommen
+        for uid in d.kopieren(m["uid"], n.roh, n.datum, z):
+            kopie = z.holen(uid)
+            if not kopie:
+                continue
+            echt, schreibweise = vergleichen(n, nachricht.lesen(kopie))
+            if not echt:
+                if schreibweise:
+                    log.info("„%s“: Kopie nur anders geschrieben (%s)", m["betreff"],
+                             "; ".join(schreibweise))
+                self.sp.setzen(m["id"], loeschen=3)
+                return
+            if abweichung is None or len(echt) < len(abweichung):
+                abweichung = echt
         # Nicht wiederholen, sonst sammeln sich im Zielordner Kopien an
         text = ("Verschieben nicht gelungen: "
-                + ("Die Kopie im Zielordner weicht vom Original ab" if neu
-                   else "David meldet Erfolg, im Zielordner ist aber nichts angekommen")
+                + ("Die Kopie im Zielordner weicht vom Original ab – " + "; ".join(abweichung[:5])
+                   if abweichung
+                   else "David meldet Erfolg, im Zielordner ist aber nichts Lesbares angekommen")
                 + ". Das Original bleibt liegen.")
         log.error("„%s“: %s", m["betreff"], text)
         self.sp.setzen(m["id"], loeschen=4, meldung=text)
